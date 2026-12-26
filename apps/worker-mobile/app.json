@@ -3,20 +3,34 @@
     "name": "QuickGig Worker",
     "slug": "quickgig-worker",
     "scheme": "quickgig-worker",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": { "url": "https://u.expo.dev/REPLACE_WITH_PROJECT_ID" },
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "backgroundColor": "#0b0d0c",
+      "resizeMode": "cover"
+    },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.iapfsai.quickgig.worker"
+      "bundleIdentifier": "com.iapfsai.quickgig.worker",
+      "buildNumber": "1"
     },
     "android": {
       "package": "com.iapfsai.quickgig.worker",
+      "versionCode": 1,
       "permissions": [
         "CAMERA",
         "ACCESS_FINE_LOCATION"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#0b0d0c"
+      }
     },
     "plugins": [
       "expo-router",
@@ -38,6 +52,17 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "QuickGig uses your location only to verify arrival and departure at an assigned shift."
+        }
+      ],
+      "expo-splash-screen",
+      "expo-dev-client",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#c9ff4a",
+          "sounds": [],
+          "iosDisplayInForeground": true
         }
       ]
     ]

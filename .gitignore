@@ -12,3 +12,8 @@ coverage/
 .DS_Store
 *.log
 .agents/
+apps/backend/.env.production
+google-service-account.json
+GoogleService-Info.plist
+*.keystore
+*.jks
