@@ -3,11 +3,12 @@ import { z } from 'zod';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { AGREEMENT_VERSION } from '@quickgig/shared';
 import { getDb } from '../db/client';
-import { applications, auditLogs, businesses, jobs, jobAgreementAcceptances, moderationCases, notifications, shiftAssignments, shiftAttendance, workerAvailability, workerProfiles, workerReviews, workerServiceAreas, users } from '../db/schema';
+import { applications, auditLogs, businesses, jobs, jobAgreementAcceptances, moderationCases, notifications, pushTokens, shiftAssignments, shiftAttendance, workerAvailability, workerProfiles, workerReviews, workerServiceAreas, users } from '../db/schema';
 import { requireAuth, type AuthUser } from '../middleware/auth';
 import { attendanceDecision, attendanceStatusFor } from '../lib/geofence';
 import { computeTier } from '../lib/tier';
 import { optionalCoordinate } from '../lib/job-input';
+import { sendPushNotification } from '../lib/push';
 import type { Env } from '../index';
 
 const fail = (c: any, code: string, message: string, status = 400) => c.json({ error: { code, message } }, status as any);
@@ -312,7 +313,8 @@ export const workforceRoutes = new Hono<Env>()
       if(error instanceof Error&&error.message==='JOB_GEOFENCE_UNAVAILABLE')return fail(c,'JOB_GEOFENCE_UNAVAILABLE','The venue location could not be saved; the job update was rolled back',409);
       throw error;
     }
-    if(p.data.status==='cancelled'){const assigned=await db.select({workerUserId:shiftAssignments.workerUserId}).from(shiftAssignments).where(eq(shiftAssignments.jobId,row.job.id));await db.update(shiftAssignments).set({status:'cancelled'}).where(and(eq(shiftAssignments.jobId,row.job.id),eq(shiftAssignments.status,'assigned')));if(assigned.length)await db.insert(notifications).values(assigned.map(a=>({userId:a.workerUserId,type:'job.cancelled',title:'Shift cancelled',body:'A business has cancelled a shift you were assigned to.',data:{jobId:row.job.id}})));}
+    if(p.data.status==='cancelled'){const assigned=await db.select({workerUserId:shiftAssignments.workerUserId}).from(shiftAssignments).where(eq(shiftAssignments.jobId,row.job.id));await db.update(shiftAssignments).set({status:'cancelled'}).where(and(eq(shiftAssignments.jobId,row.job.id),eq(shiftAssignments.status,'assigned')));if(assigned.length){await db.insert(notifications).values(assigned.map(a=>({userId:a.workerUserId,type:'job.cancelled',title:'Shift cancelled',body:'A business has cancelled a shift you were assigned to.',data:{jobId:row.job.id}})));// Fire-and-forget push delivery
+const ptRows=await db.select({token:pushTokens.token,userId:pushTokens.userId}).from(pushTokens).where(sql`${pushTokens.userId} = ANY(${assigned.map(a=>a.workerUserId)}::uuid[])`);if(ptRows.length){void sendPushNotification(ptRows.map(r=>r.token),'Shift cancelled','A business has cancelled a shift you were assigned to.',{jobId:row.job.id},c.env.EXPO_ACCESS_TOKEN);}}}
     await db.insert(auditLogs).values({actorUserId:u.id,action:'job.update',entityType:'job',entityId:row.job.id,metadata:p.data});return c.json({data:updated.row});
   })
   .post('/business/jobs/:id/complete',async c=>{
@@ -353,4 +355,44 @@ export const workforceRoutes = new Hono<Env>()
     const p=z.object({status:z.enum(['pending','verified','rejected'])}).safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','Invalid verification decision');
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
     const db=getDb(database(c)!).db;const [row]=await db.update(workerProfiles).set({verificationStatus:p.data.status,updatedAt:new Date()}).where(eq(workerProfiles.userId,c.req.param('id'))).returning();if(!row)return fail(c,'NOT_FOUND','Worker profile not found',404);await db.insert(auditLogs).values({actorUserId:u.id,action:'worker.verify',entityType:'worker',entityId:row.userId,metadata:{status:p.data.status}});return c.json({data:row});
+  })
+  // Push token registration and deregistration.
+  .post('/me/push-token',async c=>{
+    const u=c.get('authUser') as AuthUser;
+    const p=z.object({platform:z.enum(['android','ios']),token:z.string().min(1).max(512)}).safeParse(await c.req.json().catch(()=>null));
+    if(!p.success)return fail(c,'VALIDATION_ERROR','Provide platform and token');
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const db=getDb(database(c)!).db;
+    await db.insert(pushTokens).values({userId:u.id,platform:p.data.platform,token:p.data.token}).onConflictDoUpdate({target:[pushTokens.userId,pushTokens.token],set:{updatedAt:new Date()}});
+    return c.json({data:{ok:true}});
+  })
+  .delete('/me/push-token',async c=>{
+    const u=c.get('authUser') as AuthUser;
+    const p=z.object({token:z.string().min(1).max(512)}).safeParse(await c.req.json().catch(()=>null));
+    if(!p.success)return fail(c,'VALIDATION_ERROR','Provide token');
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const db=getDb(database(c)!).db;
+    await db.delete(pushTokens).where(and(eq(pushTokens.userId,u.id),eq(pushTokens.token,p.data.token)));
+    return c.json({data:{ok:true}});
+  })
+  // Account deletion (soft-delete).
+  .delete('/me/account',async c=>{
+    const u=c.get('authUser') as AuthUser;
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const db=getDb(database(c)!).db;
+    // Soft-delete user: anonymise phone, clear name, deactivate
+    const deletedPhone='deleted_'+u.id.replace(/-/g,'').slice(0,8);
+    await db.update(users).set({isActive:false,phone:deletedPhone,fullName:null}).where(eq(users.id,u.id));
+    // Remove worker data
+    await db.delete(workerProfiles).where(eq(workerProfiles.userId,u.id));
+    await db.delete(workerServiceAreas).where(eq(workerServiceAreas.workerUserId,u.id));
+    await db.delete(workerAvailability).where(eq(workerAvailability.workerUserId,u.id));
+    await db.delete(jobAgreementAcceptances).where(eq(jobAgreementAcceptances.workerUserId,u.id));
+    await db.delete(pushTokens).where(eq(pushTokens.userId,u.id));
+    // Suspend business if business role
+    if(u.role==='business'){
+      await db.update(businesses).set({verificationStatus:'suspended'}).where(eq(businesses.ownerUserId,u.id));
+    }
+    await db.insert(auditLogs).values({actorUserId:u.id,action:'account.deleted',entityType:'user',entityId:u.id,metadata:{}});
+    return c.json({data:{message:'Account deleted'}});
   });

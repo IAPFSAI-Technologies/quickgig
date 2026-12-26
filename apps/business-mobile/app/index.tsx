@@ -15,8 +15,9 @@ import {
 } from 'react-native';
 
 import { useSession } from '../lib/store';
-import { api, Job, DashboardData } from '../lib/api';
+import { api, Job, DashboardData, API } from '../lib/api';
 import { colors, s } from '../lib/theme';
+import { usePushNotifications } from '../src/hooks/usePushNotifications';
 
 import OverviewScreen   from '../screens/OverviewScreen';
 import JobsScreen       from '../screens/JobsScreen';
@@ -44,6 +45,10 @@ const TABS: { id: TabId; label: string; glyph: string }[] = [
 
 export default function BusinessApp() {
   const { token, ready, signIn, signOut } = useSession();
+
+  // Wire push notifications
+  usePushNotifications(API, token);
+
   const [tab, setTab]           = useState<TabId>('overview');
   const [jobs, setJobs]         = useState<Job[]>([]);
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QuickGig Admin</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #1a2340;
+  --card: #1e2a4a;
+  --accent: #3158C8;
+  --accent-hover: #4169d8;
+  --text: #ffffff;
+  --muted: #8892b0;
+  --border: #2a3660;
+  --danger: #e05c5c;
+  --success: #4caf7d;
+  --warning: #f0a500;
+  --input-bg: #232e52;
+  --radius: 8px;
+}
+body { background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, sans-serif; font-size: 14px; min-height: 100vh; }
+
+/* top bar */
+.topbar { background: var(--card); border-bottom: 1px solid var(--border); padding: 12px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.topbar-brand { font-size: 18px; font-weight: 900; letter-spacing: -0.5px; color: var(--text); white-space: nowrap; }
+.topbar-brand span { color: var(--accent); }
+.topbar-fields { display: flex; gap: 10px; align-items: center; flex: 1; min-width: 0; flex-wrap: wrap; }
+.topbar input[type="text"], .topbar input[type="password"] {
+  background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--radius);
+  color: var(--text); padding: 7px 12px; font-size: 13px; outline: none;
+}
+.topbar input[type="text"] { width: 280px; }
+.topbar input[type="password"] { width: 320px; }
+.topbar input:focus { border-color: var(--accent); }
+.topbar label { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.btn { background: var(--accent); color: #fff; border: none; border-radius: var(--radius); padding: 7px 16px; font-size: 13px; font-weight: 700; cursor: pointer; transition: background .15s; white-space: nowrap; }
+.btn:hover { background: var(--accent-hover); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn-sm { padding: 4px 10px; font-size: 12px; }
+.btn-danger { background: var(--danger); }
+.btn-danger:hover { background: #c94444; }
+.btn-success { background: var(--success); }
+.btn-success:hover { background: #3d9969; }
+.btn-secondary { background: #2a3660; }
+.btn-secondary:hover { background: #344080; }
+.connect-status { font-size: 12px; padding: 4px 10px; border-radius: 20px; font-weight: 700; }
+.connect-status.connected { background: rgba(76,175,125,.15); color: var(--success); }
+.connect-status.disconnected { background: rgba(224,92,92,.12); color: var(--danger); }
+
+/* tabs */
+.tabs { display: flex; gap: 2px; padding: 0 24px; background: var(--card); border-bottom: 1px solid var(--border); }
+.tab { padding: 12px 20px; cursor: pointer; font-size: 13px; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent; transition: all .15s; }
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* main */
+.main { padding: 24px; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* panel header */
+.panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.section-title { font-size: 16px; font-weight: 900; color: var(--text); }
+
+/* stat cards */
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+.stat-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; }
+.stat-value { font-size: 32px; font-weight: 900; color: var(--accent); line-height: 1; }
+.stat-label { font-size: 11px; font-weight: 700; letter-spacing: .8px; color: var(--muted); margin-top: 8px; text-transform: uppercase; }
+
+/* tables */
+.table-wrap { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 800; letter-spacing: .8px; color: var(--muted); text-transform: uppercase; border-bottom: 1px solid var(--border); background: rgba(255,255,255,.02); }
+td { padding: 10px 14px; border-bottom: 1px solid rgba(42,54,96,.7); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(49,88,200,.06); }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+.badge-pending   { background: rgba(240,165,0,.12); color: var(--warning); }
+.badge-verified  { background: rgba(76,175,125,.12); color: var(--success); }
+.badge-rejected  { background: rgba(224,92,92,.12); color: var(--danger); }
+.badge-open      { background: rgba(240,165,0,.12); color: var(--warning); }
+.badge-resolved  { background: rgba(76,175,125,.12); color: var(--success); }
+.badge-dismissed { background: rgba(136,146,176,.12); color: var(--muted); }
+
+/* feedback */
+.error-box { background: rgba(224,92,92,.1); border: 1px solid rgba(224,92,92,.3); border-radius: var(--radius); padding: 12px 16px; color: var(--danger); margin-bottom: 16px; }
+.loading-box { color: var(--muted); padding: 32px; text-align: center; font-size: 13px; }
+.empty-box { color: var(--muted); padding: 32px; text-align: center; font-size: 13px; }
+.row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.notes-input { background: var(--input-bg); border: 1px solid var(--border); border-radius: 4px; color: var(--text); padding: 4px 8px; font-size: 12px; width: 150px; }
+.notes-input:focus { outline: none; border-color: var(--accent); }
+
+/* spinner */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner { width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; display: inline-block; vertical-align: middle; margin-right: 8px; }
+</style>
+</head>
+<body>
+
+<!-- top bar -->
+<div class="topbar">
+  <div class="topbar-brand">Quick<span>Gig</span> Admin</div>
+  <div class="topbar-fields">
+    <label for="baseUrl">API URL</label>
+    <input type="text" id="baseUrl" value="http://localhost:8787/api" placeholder="http://localhost:8787/api" autocomplete="off">
+    <label for="tokenInput">Token</label>
+    <input type="password" id="tokenInput" placeholder="Paste platform_admin JWT" autocomplete="off">
+    <button class="btn" id="connectBtn" onclick="onConnect()">Connect</button>
+    <span class="connect-status disconnected" id="connectStatus">Not connected</span>
+  </div>
+</div>
+
+<!-- tabs -->
+<div class="tabs">
+  <div class="tab active" data-tab="overview">Overview</div>
+  <div class="tab" data-tab="workers">Workers</div>
+  <div class="tab" data-tab="businesses">Businesses</div>
+  <div class="tab" data-tab="moderation">Moderation</div>
+</div>
+
+<!-- panels -->
+<div class="main">
+
+  <!-- Overview -->
+  <div class="panel active" id="panel-overview">
+    <div class="panel-header">
+      <div class="section-title">Platform Overview</div>
+      <button class="btn btn-secondary btn-sm" onclick="loadOverview()">Refresh</button>
+    </div>
+    <div id="overview-error"></div>
+    <div id="overview-loading" class="loading-box" style="display:none"><span class="spinner"></span>Loading…</div>
+    <div class="stats-grid" id="overview-stats"></div>
+    <div id="overview-empty" class="empty-box" style="display:none">No stats available. Connect first.</div>
+  </div>
+
+  <!-- Workers -->
+  <div class="panel" id="panel-workers">
+    <div class="panel-header">
+      <div class="section-title">Worker Verification</div>
+      <button class="btn btn-secondary btn-sm" onclick="loadWorkers()">Refresh</button>
+    </div>
+    <div id="workers-error"></div>
+    <div id="workers-loading" class="loading-box" style="display:none"><span class="spinner"></span>Loading…</div>
+    <div class="table-wrap" id="workers-table-wrap" style="display:none">
+      <table>
+        <thead><tr><th>Name</th><th>Phone</th><th>Verification Status</th><th>Actions</th></tr></thead>
+        <tbody id="workers-tbody"></tbody>
+      </table>
+    </div>
+    <div id="workers-empty" class="empty-box" style="display:none">No workers found.</div>
+  </div>
+
+  <!-- Businesses -->
+  <div class="panel" id="panel-businesses">
+    <div class="panel-header">
+      <div class="section-title">Business Verification</div>
+      <button class="btn btn-secondary btn-sm" onclick="loadBusinesses()">Refresh</button>
+    </div>
+    <div id="businesses-error"></div>
+    <div id="businesses-loading" class="loading-box" style="display:none"><span class="spinner"></span>Loading…</div>
+    <div class="table-wrap" id="businesses-table-wrap" style="display:none">
+      <table>
+        <thead><tr><th>Name</th><th>City</th><th>Verification Status</th><th>Actions</th></tr></thead>
+        <tbody id="businesses-tbody"></tbody>
+      </table>
+    </div>
+    <div id="businesses-empty" class="empty-box" style="display:none">No businesses found.</div>
+  </div>
+
+  <!-- Moderation -->
+  <div class="panel" id="panel-moderation">
+    <div class="panel-header">
+      <div class="section-title">Moderation Cases</div>
+      <button class="btn btn-secondary btn-sm" onclick="loadModeration()">Refresh</button>
+    </div>
+    <div id="moderation-error"></div>
+    <div id="moderation-loading" class="loading-box" style="display:none"><span class="spinner"></span>Loading…</div>
+    <div class="table-wrap" id="moderation-table-wrap" style="display:none">
+      <table>
+        <thead><tr><th>Subject Type</th><th>Reason</th><th>Description</th><th>Reporter ID</th><th>Created At</th><th>Actions</th></tr></thead>
+        <tbody id="moderation-tbody"></tbody>
+      </table>
+    </div>
+    <div id="moderation-empty" class="empty-box" style="display:none">No open moderation cases.</div>
+  </div>
+
+</div>
+
+<script>
+// ── state ──────────────────────────────────────────────────────────────────
+let authToken = '';
+let activeTab = 'overview';
+
+// ── helpers ────────────────────────────────────────────────────────────────
+function getBaseUrl() {
+  return document.getElementById('baseUrl').value.replace(/\/+$/, '');
+}
+
+function getHeaders() {
+  return { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + authToken };
+}
+
+async function apiFetch(path, options) {
+  const url = getBaseUrl() + path;
+  const res = await fetch(url, Object.assign({}, options, { headers: getHeaders() }));
+  if (!res.ok) {
+    const text = await res.text().catch(function() { return res.statusText; });
+    throw new Error('HTTP ' + res.status + ': ' + text);
+  }
+  return res.json();
+}
+
+function badge(status) {
+  const map = {
+    pending: 'badge-pending', verified: 'badge-verified', rejected: 'badge-rejected',
+    open: 'badge-open', resolved: 'badge-resolved', dismissed: 'badge-dismissed', suspended: 'badge-rejected'
+  };
+  const cls = map[status] || 'badge-pending';
+  return '<span class="badge ' + cls + '">' + esc(status || '—') + '</span>';
+}
+
+function showError(id, msg) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.innerHTML = msg ? '<div class="error-box">' + esc(msg) + '</div>' : '';
+}
+
+function esc(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function fmtDate(s) {
+  if (!s) return '—';
+  try { return new Date(s).toLocaleString(); } catch(e) { return s; }
+}
+
+function shortId(id) {
+  if (!id) return '—';
+  return '<span title="' + esc(id) + '">' + esc(id.slice(0, 8)) + '…</span>';
+}
+
+// ── connect ────────────────────────────────────────────────────────────────
+function onConnect() {
+  authToken = document.getElementById('tokenInput').value.trim();
+  const statusEl = document.getElementById('connectStatus');
+  if (authToken) {
+    statusEl.textContent = 'Connected';
+    statusEl.className = 'connect-status connected';
+    loadActiveTab();
+  } else {
+    statusEl.textContent = 'Not connected';
+    statusEl.className = 'connect-status disconnected';
+  }
+}
+
+// allow Enter key in token field
+document.getElementById('tokenInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') onConnect();
+});
+
+// ── tabs ───────────────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(function(tab) {
+  tab.addEventListener('click', function() {
+    document.querySelectorAll('.tab').forEach(function(t) { t.classList.remove('active'); });
+    document.querySelectorAll('.panel').forEach(function(p) { p.classList.remove('active'); });
+    tab.classList.add('active');
+    activeTab = tab.dataset.tab;
+    document.getElementById('panel-' + activeTab).classList.add('active');
+    // no auto-fetch on tab switch — use Refresh button
+  });
+});
+
+function loadActiveTab() {
+  if (!authToken) return;
+  if (activeTab === 'overview')   loadOverview();
+  if (activeTab === 'workers')    loadWorkers();
+  if (activeTab === 'businesses') loadBusinesses();
+  if (activeTab === 'moderation') loadModeration();
+}
+
+// ── overview ───────────────────────────────────────────────────────────────
+async function loadOverview() {
+  if (!authToken) { showError('overview-error', 'Enter a token and click Connect first.'); return; }
+  const loading = document.getElementById('overview-loading');
+  const stats   = document.getElementById('overview-stats');
+  const empty   = document.getElementById('overview-empty');
+  showError('overview-error', '');
+  loading.style.display = 'block';
+  stats.innerHTML = '';
+  empty.style.display = 'none';
+  try {
+    const res  = await apiFetch('/v1/admin/overview');
+    const data = res.data || res;
+    loading.style.display = 'none';
+    const fields = [
+      ['workers',                        'Workers'],
+      ['totalWorkers',                   'Workers'],
+      ['businesses',                     'Businesses'],
+      ['totalBusinesses',                'Businesses'],
+      ['jobs',                           'Jobs'],
+      ['activeJobs',                     'Jobs'],
+      ['published_jobs',                 'Published Jobs'],
+      ['publishedJobs',                  'Published Jobs'],
+      ['open_reports',                   'Open Reports'],
+      ['openReports',                    'Open Reports'],
+      ['openModerationCases',            'Open Reports'],
+      ['pending_business_verification',  'Pending Business Verif.'],
+      ['pendingBusinessVerification',    'Pending Business Verif.'],
+      ['pendingBusinessVerifications',   'Pending Business Verif.'],
+      ['pending_worker_verification',    'Pending Worker Verif.'],
+      ['pendingWorkerVerification',      'Pending Worker Verif.'],
+      ['pendingWorkerVerifications',     'Pending Worker Verif.'],
+    ];
+    // deduplicate by shown label (use first match found)
+    const seen = {};
+    const cards = [];
+    fields.forEach(function(pair) {
+      const key = pair[0]; const label = pair[1];
+      if (seen[label]) return;
+      if (data[key] !== undefined) { seen[label] = true; cards.push({ label: label, value: data[key] }); }
+    });
+    if (cards.length === 0) {
+      empty.style.display = 'block';
+      return;
+    }
+    stats.innerHTML = cards.map(function(c) {
+      return '<div class="stat-card"><div class="stat-value">' + esc(String(c.value)) + '</div><div class="stat-label">' + esc(c.label) + '</div></div>';
+    }).join('');
+  } catch (err) {
+    loading.style.display = 'none';
+    showError('overview-error', err.message);
+  }
+}
+
+// ── workers ────────────────────────────────────────────────────────────────
+async function loadWorkers() {
+  if (!authToken) { showError('workers-error', 'Enter a token and click Connect first.'); return; }
+  const loading  = document.getElementById('workers-loading');
+  const tableWrap = document.getElementById('workers-table-wrap');
+  const tbody    = document.getElementById('workers-tbody');
+  const empty    = document.getElementById('workers-empty');
+  showError('workers-error', '');
+  loading.style.display = 'block';
+  tableWrap.style.display = 'none';
+  empty.style.display = 'none';
+  try {
+    const res  = await apiFetch('/v1/admin/workers');
+    const rows = Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []);
+    loading.style.display = 'none';
+    if (rows.length === 0) { empty.style.display = 'block'; return; }
+    tableWrap.style.display = '';
+    tbody.innerHTML = rows.map(function(r) {
+      const u  = r.user || r;
+      const p  = r.profile || {};
+      const id = (u.user && u.user.id) || u.id || p.userId || '';
+      const name   = esc((u.user && u.user.fullName) || u.fullName || p.fullName || (u.user && u.user.full_name) || u.full_name || '—');
+      const phone  = esc((u.user && u.user.phone) || u.phone || '—');
+      const status = p.verificationStatus || p.verification_status || u.verificationStatus || 'pending';
+      return '<tr>'
+        + '<td>' + name + '</td>'
+        + '<td>' + phone + '</td>'
+        + '<td>' + badge(status) + '</td>'
+        + '<td><div class="row-actions">'
+        + '<button class="btn btn-sm btn-success" onclick="verifyWorker(\'' + esc(id) + '\',\'verified\')">Verify</button>'
+        + '<button class="btn btn-sm btn-danger"  onclick="verifyWorker(\'' + esc(id) + '\',\'rejected\')">Reject</button>'
+        + '</div></td>'
+        + '</tr>';
+    }).join('');
+  } catch (err) {
+    loading.style.display = 'none';
+    showError('workers-error', err.message);
+  }
+}
+
+async function verifyWorker(id, status) {
+  try {
+    await apiFetch('/v1/admin/workers/' + id + '/verification', {
+      method: 'PATCH',
+      body: JSON.stringify({ status: status })
+    });
+    loadWorkers();
+  } catch (err) {
+    showError('workers-error', err.message);
+  }
+}
+
+// ── businesses ─────────────────────────────────────────────────────────────
+async function loadBusinesses() {
+  if (!authToken) { showError('businesses-error', 'Enter a token and click Connect first.'); return; }
+  const loading   = document.getElementById('businesses-loading');
+  const tableWrap = document.getElementById('businesses-table-wrap');
+  const tbody     = document.getElementById('businesses-tbody');
+  const empty     = document.getElementById('businesses-empty');
+  showError('businesses-error', '');
+  loading.style.display = 'block';
+  tableWrap.style.display = 'none';
+  empty.style.display = 'none';
+  try {
+    const res  = await apiFetch('/v1/admin/businesses');
+    const rows = Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []);
+    loading.style.display = 'none';
+    if (rows.length === 0) { empty.style.display = 'block'; return; }
+    tableWrap.style.display = '';
+    tbody.innerHTML = rows.map(function(r) {
+      const biz = r.business || r;
+      const id  = biz.id || '';
+      const status = biz.verificationStatus || biz.verification_status || 'pending';
+      const noteId = 'notes-' + esc(id);
+      return '<tr>'
+        + '<td>' + esc(biz.name || biz.businessName || '—') + '</td>'
+        + '<td>' + esc(biz.city || '—') + '</td>'
+        + '<td>' + badge(status) + '</td>'
+        + '<td><div class="row-actions">'
+        + '<input type="text" class="notes-input" id="' + noteId + '" placeholder="Notes (optional)">'
+        + '<button class="btn btn-sm btn-success" onclick="verifyBusiness(\'' + esc(id) + '\',\'verified\',\'' + noteId + '\')">Verify</button>'
+        + '<button class="btn btn-sm btn-danger"  onclick="verifyBusiness(\'' + esc(id) + '\',\'rejected\',\'' + noteId + '\')">Reject</button>'
+        + '</div></td>'
+        + '</tr>';
+    }).join('');
+  } catch (err) {
+    loading.style.display = 'none';
+    showError('businesses-error', err.message);
+  }
+}
+
+async function verifyBusiness(id, status, noteId) {
+  const notesEl = noteId ? document.getElementById(noteId) : null;
+  const notes   = notesEl ? notesEl.value.trim() : '';
+  try {
+    const body = { status: status };
+    if (notes) body.notes = notes;
+    await apiFetch('/v1/admin/businesses/' + id + '/verification', {
+      method: 'PATCH',
+      body: JSON.stringify(body)
+    });
+    loadBusinesses();
+  } catch (err) {
+    showError('businesses-error', err.message);
+  }
+}
+
+// ── moderation ─────────────────────────────────────────────────────────────
+async function loadModeration() {
+  if (!authToken) { showError('moderation-error', 'Enter a token and click Connect first.'); return; }
+  const loading   = document.getElementById('moderation-loading');
+  const tableWrap = document.getElementById('moderation-table-wrap');
+  const tbody     = document.getElementById('moderation-tbody');
+  const empty     = document.getElementById('moderation-empty');
+  showError('moderation-error', '');
+  loading.style.display = 'block';
+  tableWrap.style.display = 'none';
+  empty.style.display = 'none';
+  try {
+    const res   = await apiFetch('/v1/admin/moderation');
+    const cases = Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []);
+    loading.style.display = 'none';
+    if (cases.length === 0) { empty.style.display = 'block'; return; }
+    tableWrap.style.display = '';
+    tbody.innerHTML = cases.map(function(c) {
+      const id = c.id || '';
+      return '<tr>'
+        + '<td>' + esc(c.subjectType || c.subject_type || '—') + '</td>'
+        + '<td>' + esc(c.reason || '—') + '</td>'
+        + '<td>' + esc(c.description || '—') + '</td>'
+        + '<td>' + shortId(c.reporterUserId || c.reporter_user_id || c.reporterId) + '</td>'
+        + '<td>' + fmtDate(c.createdAt || c.created_at) + '</td>'
+        + '<td><div class="row-actions">'
+        + '<button class="btn btn-sm btn-success"   onclick="resolveCase(\'' + esc(id) + '\',\'resolved\')">Resolve</button>'
+        + '<button class="btn btn-sm btn-secondary" onclick="resolveCase(\'' + esc(id) + '\',\'dismissed\')">Dismiss</button>'
+        + '</div></td>'
+        + '</tr>';
+    }).join('');
+  } catch (err) {
+    loading.style.display = 'none';
+    showError('moderation-error', err.message);
+  }
+}
+
+async function resolveCase(id, status) {
+  try {
+    await apiFetch('/v1/admin/moderation/' + id, {
+      method: 'PATCH',
+      body: JSON.stringify({ status: status })
+    });
+    loadModeration();
+  } catch (err) {
+    showError('moderation-error', err.message);
+  }
+}
+</script>
+</body>
+</html>

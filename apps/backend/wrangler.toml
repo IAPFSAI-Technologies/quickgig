@@ -6,6 +6,9 @@ compatibility_flags = ["nodejs_compat"]
 [vars]
 APP_ENV = "development"
 ALLOWED_ORIGINS = "http://localhost:8081,http://localhost:19006"
+# EXPO_ACCESS_TOKEN is set via `wrangler secret put EXPO_ACCESS_TOKEN` for production.
+# Leave empty here; override via environment.
+EXPO_ACCESS_TOKEN = ""
 
 # Set production variables separately with Wrangler secrets/vars.
 # Never commit production credentials.

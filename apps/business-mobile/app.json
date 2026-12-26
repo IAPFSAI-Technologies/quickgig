@@ -3,16 +3,30 @@
     "name": "QuickGig Business",
     "slug": "quickgig-business",
     "scheme": "quickgig-business",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": { "url": "https://u.expo.dev/REPLACE_WITH_PROJECT_ID" },
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "backgroundColor": "#ffffff",
+      "resizeMode": "cover"
+    },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.iapfsai.quickgig.business"
+      "bundleIdentifier": "com.iapfsai.quickgig.business",
+      "buildNumber": "1"
     },
     "android": {
-      "package": "com.iapfsai.quickgig.business"
+      "package": "com.iapfsai.quickgig.business",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#ffffff"
+      }
     },
     "plugins": [
       "expo-router",
@@ -20,6 +34,17 @@
         "expo-secure-store",
         {
           "configureAndroidBackup": true
+        }
+      ],
+      "expo-splash-screen",
+      "expo-dev-client",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#3158C8",
+          "sounds": [],
+          "iosDisplayInForeground": true
         }
       ]
     ]

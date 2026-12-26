@@ -203,3 +203,12 @@ export const workerAvailability = pgTable('worker_availability', {
   isAvailable: boolean('is_available').notNull().default(true),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 }, t => [uniqueIndex('worker_availability_unique').on(t.workerUserId, t.availableDate, t.startTime, t.endTime)]);
+
+export const pushTokens = pgTable('push_tokens', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  platform: varchar('platform', { length: 8 }).notNull(), // 'android' | 'ios'
+  token: text('token').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, t => [uniqueIndex('push_tokens_user_token_unique').on(t.userId, t.token)]);
