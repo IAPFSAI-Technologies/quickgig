@@ -143,3 +143,21 @@ export const initials = (name?: string | null) => {
   if (!parts.length) return 'QG';
   return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
 };
+
+export async function registerPushToken(token: string, platform: 'android' | 'ios', authToken: string): Promise<void> {
+  await api<{ ok: boolean }>('/v1/me/push-token', authToken, {
+    method: 'POST',
+    body: JSON.stringify({ token, platform }),
+  });
+}
+
+export async function deregisterPushToken(token: string, authToken: string): Promise<void> {
+  await api<{ ok: boolean }>('/v1/me/push-token', authToken, {
+    method: 'DELETE',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function deleteAccount(authToken: string): Promise<void> {
+  await api<{ deleted: boolean }>('/v1/me/account', authToken, { method: 'DELETE' });
+}

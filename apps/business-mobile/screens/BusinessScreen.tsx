@@ -1,15 +1,18 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Linking,
+  Platform,
   Pressable,
   ScrollView,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { colors, s } from '../lib/theme';
-import { API, api, BusinessProfile } from '../lib/api';
+import { API, api, BusinessProfile, registerPushToken, deregisterPushToken, deleteAccount } from '../lib/api';
 
 interface Props {
   token: string;
@@ -56,6 +59,7 @@ export default function BusinessScreen({ token, onSignIn, onSignOut }: Props) {
   const [otp, setOtp]               = useState('');
   const [otpSent, setOtpSent]       = useState(false);
   const [authBusy, setAuthBusy]     = useState(false);
+  const expoPushTokenRef            = useRef<string | null>(null);
   const [profile, setProfile]       = useState<BusinessProfile>({
     name: '', description: '', city: 'Bengaluru',
     phone: '', email: '', address: '', category: '', website: '',
@@ -125,6 +129,12 @@ export default function BusinessScreen({ token, onSignIn, onSignOut }: Props) {
       onSignIn(v.data.token);
       setOtpSent(false);
       setOtp('');
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status === 'granted') {
+        const tokenData = await Notifications.getExpoPushTokenAsync();
+        expoPushTokenRef.current = tokenData.data;
+        registerPushToken(tokenData.data, Platform.OS === 'ios' ? 'ios' : 'android', v.data.token).catch(() => {});
+      }
     } catch (e) {
       Alert.alert('Sign in failed', e instanceof Error ? e.message : 'Try again');
     } finally {
@@ -164,7 +174,16 @@ export default function BusinessScreen({ token, onSignIn, onSignOut }: Props) {
       'Sign out of your business account?',
       [
         { text: 'Cancel', style: 'cancel' },
-        { text: 'Sign out', style: 'destructive', onPress: onSignOut },
+        {
+          text: 'Sign out',
+          style: 'destructive',
+          onPress: () => {
+            if (expoPushTokenRef.current && token) {
+              deregisterPushToken(expoPushTokenRef.current, token).catch(() => {});
+            }
+            onSignOut();
+          },
+        },
       ],
     );
   }
@@ -309,6 +328,47 @@ export default function BusinessScreen({ token, onSignIn, onSignOut }: Props) {
         >
           <Text style={[s.buttonText, s.buttonTextDanger]}>Sign Out</Text>
         </Pressable>
+
+        {/* ── account & legal ─────────────────────────── */}
+        <Pressable
+          onPress={() => {
+            Alert.alert(
+              'Delete Account',
+              'This will permanently delete your account. Are you sure?',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await deleteAccount(token);
+                    } catch { /* ignore */ }
+                    onSignOut();
+                  },
+                },
+              ],
+            );
+          }}
+          style={{ marginTop: 12 }}
+        >
+          <Text style={{ color: '#ff4444', textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 10 }}>
+            Delete My Account
+          </Text>
+        </Pressable>
+        <Pressable onPress={() => Linking.openURL('https://quickgig.in/privacy')}>
+          <Text style={{ color: colors.muted, textAlign: 'center', fontSize: 13, paddingVertical: 6 }}>
+            Privacy Policy
+          </Text>
+        </Pressable>
+        <Pressable onPress={() => Linking.openURL('https://quickgig.in/terms')}>
+          <Text style={{ color: colors.muted, textAlign: 'center', fontSize: 13, paddingVertical: 6 }}>
+            Terms &amp; Conditions
+          </Text>
+        </Pressable>
+        <Text style={{ color: colors.muted, textAlign: 'center', fontSize: 11, paddingHorizontal: 24, paddingVertical: 8, lineHeight: 16 }}>
+          QuickGig uses your location and camera only during shift check-in and check-out to verify attendance at the assigned venue. No continuous background tracking.
+        </Text>
       </View>
     </ScrollView>
   );

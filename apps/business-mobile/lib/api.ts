@@ -145,3 +145,21 @@ export const timeLabel = (value: string) =>
 
 export const hoursFromMinutes = (minutes?: number | null) =>
   minutes ? Math.round((minutes / 60) * 10) / 10 : 0;
+
+export async function registerPushToken(token: string, platform: 'android' | 'ios', authToken: string): Promise<void> {
+  await api<{ ok: boolean }>('/v1/me/push-token', authToken, {
+    method: 'POST',
+    body: JSON.stringify({ token, platform }),
+  });
+}
+
+export async function deregisterPushToken(token: string, authToken: string): Promise<void> {
+  await api<{ ok: boolean }>('/v1/me/push-token', authToken, {
+    method: 'DELETE',
+    body: JSON.stringify({ token }),
+  });
+}
+
+export async function deleteAccount(authToken: string): Promise<void> {
+  await api<{ deleted: boolean }>('/v1/me/account', authToken, { method: 'DELETE' });
+}

@@ -11,6 +11,7 @@ import {
   Alert,
   AppState,
   AppStateStatus,
+  Linking,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -34,6 +35,8 @@ import {
   dateTimeLabel,
   hoursFromMinutes,
   initials,
+  API,
+  deleteAccount,
   type Job,
   type Assignment,
   type ApplicationRow,
@@ -43,9 +46,10 @@ import {
   type WorkHistoryPayload,
   type NotificationRow,
 } from '../lib/api';
-import { useSession } from '../lib/store';
+import { useSession, clearToken } from '../lib/store';
 import { enqueue, drain, listPending, offlineNotice, type QueuedAttendance } from '../lib/attendance-queue';
 import { colors, s as ts } from '../lib/theme';
+import { usePushNotifications } from '../src/hooks/usePushNotifications';
 
 // ─── constants ────────────────────────────────────────────────────────────────
 
@@ -1120,6 +1124,50 @@ function ProfileScreen({
       ) : null}
 
       <SecondaryButton label="Sign out" onPress={onSignOut} />
+
+      {/* ── account & legal ─────────────────────────────────── */}
+      <View style={{ marginTop: 24, gap: 12 }}>
+        <Pressable
+          onPress={() => {
+            Alert.alert(
+              'Delete Account',
+              'This will permanently delete your account. Are you sure?',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await deleteAccount(token!);
+                      await clearToken();
+                    } catch(e) {
+                      Alert.alert('Error', 'Could not delete account');
+                    }
+                  },
+                },
+              ],
+            );
+          }}
+        >
+          <Text style={{ color: '#ff4444', textAlign: 'center', fontSize: 14, fontWeight: '600', paddingVertical: 10 }}>
+            Delete My Account
+          </Text>
+        </Pressable>
+        <Pressable onPress={() => Linking.openURL('https://quickgig.in/privacy')}>
+          <Text style={{ color: colors.mutedDim, textAlign: 'center', fontSize: 13, paddingVertical: 6 }}>
+            Privacy Policy
+          </Text>
+        </Pressable>
+        <Pressable onPress={() => Linking.openURL('https://quickgig.in/terms')}>
+          <Text style={{ color: colors.mutedDim, textAlign: 'center', fontSize: 13, paddingVertical: 6 }}>
+            Terms &amp; Conditions
+          </Text>
+        </Pressable>
+        <Text style={{ color: colors.mutedDim, textAlign: 'center', fontSize: 11, paddingHorizontal: 24, paddingVertical: 8, lineHeight: 16 }}>
+          QuickGig uses your location and camera only during shift check-in and check-out to verify attendance at the assigned venue. No continuous background tracking.
+        </Text>
+      </View>
     </ScrollView>
   );
 }
@@ -1232,6 +1280,9 @@ function NavBar({
 
 export default function WorkerApp() {
   const { token, ready, signIn, signOut } = useSession();
+
+  // Wire push notifications — registers/deregisters token with the backend when auth state changes
+  usePushNotifications(API, token);
 
   const [tab, setTab] = useState<TabId>('home');
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
