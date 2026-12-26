@@ -163,7 +163,7 @@ export const workforceRoutes = new Hono<Env>()
   .post('/assignments/:id/check-out',async c=>{
     const u=c.get('authUser') as AuthUser;if(u.role!=='worker')return fail(c,'FORBIDDEN','Worker account required',403);
     const p=point.safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','GPS, accuracy and departure photo are required');
-    if(!p.data.photoKey.startsWith('attendance/'+u.id+'/'))return fail(c,'INVALID_EVIDENCE','Photo does not belong to this worker');
+    if(!p.data.photoKey.startsWith('attendance/'+u.id+'/'+c.req.param('id')+'/'))return fail(c,'INVALID_EVIDENCE','Photo does not belong to this worker or assigned shift');
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
     const db=getDb(database(c)!).db;
     const [row]=await db.select({attendance:shiftAttendance,assignment:shiftAssignments}).from(shiftAttendance).innerJoin(shiftAssignments,eq(shiftAttendance.assignmentId,shiftAssignments.id)).where(and(eq(shiftAssignments.id,c.req.param('id')),eq(shiftAssignments.workerUserId,u.id))).limit(1);
