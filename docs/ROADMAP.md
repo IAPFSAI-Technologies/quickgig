@@ -1,32 +1,25 @@
-# Delivery roadmap
+# QuickGig delivery roadmap
 
-## Milestone 0 — Foundation
-- Monorepo, CI checks, environment separation
-- API health and versioned route structure
-- PostgreSQL schema and migrations
-- Authentication and tenant authorization
+## Phase A — Non-payment product implementation (current feature branch)
+- Worker and Business mobile flows connected to the versioned API.
+- OTP, worker/business profiles, multi-area discovery and availability.
+- Job publishing, agreement consent, applications, applicant review and capacity-safe assignments.
+- GPS/photo attendance, business approval, completed shifts, ratings and worker tier progress.
+- Notifications, reports, moderation and verification APIs.
+- Migration, Cloudflare bindings and release documentation.
 
-## Milestone 1 — Marketplace MVP
-- Worker and business onboarding
-- Business creates and publishes job requirements
-- Worker browses nearby jobs and applies
-- Business shortlists, selects and confirms workers
-- Push notifications and application status history
+## Phase B — Verification and integration
+- Install dependencies; run typecheck and static checks.
+- Run both SQL migrations on clean PostgreSQL/PostGIS.
+- Configure Hyperdrive, R2 and approved SMS provider.
+- Add automated API, concurrency, tenant-isolation and geofence tests.
+- Validate Android and iOS native flows on physical devices.
+- Complete privacy, legal, retention and app-store review.
 
-## Milestone 2 — Shift operations
-- Shift assignment and cancellation policy
-- Geofence-based check-in/out with evidence
-- Business approval, exceptions and dispute workflow
-- Worker reliability and ratings
+## Deferred phase — Payments (explicitly excluded)
+- Razorpay checkout and verified webhooks.
+- Append-only financial ledger and platform fee calculation.
+- Worker earnings payable, withdrawals and payout reconciliation.
+- Refunds and payment dispute operations.
 
-## Milestone 3 — Money movement
-- Customer payment collection
-- Append-only ledger and platform fee calculation
-- Worker payable calculation
-- Payout workflow, reconciliation, refunds
-
-## Milestone 4 — Scale and expansion
-- Queue-backed fanout and scheduled reminders
-- Operational analytics and fraud signals
-- Multi-city configuration and category-specific pricing
-- Load, security and disaster-recovery testing
+No payment or payout endpoint should be exposed until that phase is separately approved and tested.
