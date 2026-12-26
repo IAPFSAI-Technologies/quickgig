@@ -1,41 +1,105 @@
 # QuickGig
 
-Bengaluru-first on-demand workforce marketplace with separate Worker and Business mobile apps and a Hono API.
+Bengaluru-first on-demand workforce marketplace. Workers find short-term gigs; businesses hire, manage attendance and track completed work — all without payment processing in this phase.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| API | Hono on Cloudflare Workers |
+| Database | PostgreSQL + PostGIS via Cloudflare Hyperdrive |
+| ORM | Drizzle ORM |
+| Media | Cloudflare R2 (private, signed URLs) |
+| Auth | Phone OTP + JWT, role-scoped |
+| Worker app | Expo React Native (iOS + Android) |
+| Business app | Expo React Native (iOS + Android) |
+| Shared | Zod schemas in `packages/shared` |
+| Package manager | pnpm 10 (workspace monorepo) |
+| CI | GitHub Actions — typecheck + vitest |
 
 ## Workspace
-- `apps/worker-mobile` — OTP sign-in, job discovery, multi-area/date/category filters, agreement acceptance, applications, profile, service areas, availability, assigned shifts, GPS/photo check-in/out, reviews, tier progress and notifications.
-- `apps/business-mobile` — OTP sign-in, dashboard, job publishing/edit/cancellation, applicant review and assignment, business profile, attendance approval, worker reviews and job completion.
-- `apps/backend` — Hono API on Cloudflare Workers, PostgreSQL via Hyperdrive, Drizzle ORM, PostGIS geofence checks and private R2 evidence uploads.
-- `packages/shared` — shared domain schemas and defaults.
-- `docs/` — product scope, API, architecture, setup and GitHub reference research.
 
-## Implemented non-payment workflows
-- Phone OTP authentication and role-scoped API access.
-- Worker and business profiles, worker service areas and availability.
-- Job creation, public discovery filters, agreement acceptance and applications.
-- Business applicant review; accepting an applicant atomically creates a shift assignment and enforces job headcount.
-- Assignment schedule, geofence-based arrival/departure with GPS accuracy and photo evidence.
-- Business attendance approval, ratings, completed job workflow, in-app notifications, audit logs and moderation/verification APIs.
-- Worker reputation/tier progress based on completed shifts and ratings.
-- Verified Work Records (the current non-payment replacement): worker work history, approved hours, business workforce records and review history.
+```
+apps/worker-mobile     OTP sign-in, job discovery, agreement acceptance,
+                       GPS/photo attendance, offline retry, work records
+apps/business-mobile   OTP sign-in, dashboard, job posting, applicant
+                       management, attendance approval, work records
+apps/backend           Hono API, Drizzle migrations, PostGIS geofence,
+                       R2 evidence uploads, audit log, admin endpoints
+packages/shared        Shared Zod schemas and domain defaults
+docs/                  Product scope, API reference, architecture, development guide
+```
 
-## Payment scope
-Payment is intentionally deferred: no checkout, Razorpay, wallet, financial ledger, withdrawal or payout workflow is included. Hourly rates are displayed as job information only.
+## Implemented features (payment excluded)
 
-## Local setup
-Requirements: Node.js 22.13+, pnpm 10+, PostgreSQL with PostGIS, and a Cloudflare account for Hyperdrive/R2 integration.
+- Phone OTP authentication and role-scoped JWT sessions.
+- Worker and business profiles, service areas and availability.
+- Job creation with venue coordinates validation, public discovery with keyword/category/multi-area/date filters.
+- Versioned agreement acceptance and job applications.
+- Applicant review; accepting an applicant atomically creates a shift assignment and enforces headcount.
+- GPS + photo attendance check-in/out with PostGIS geofence validation and R2 evidence storage.
+- Offline attendance retry: check-in/out attempts queued locally and retried on reconnect.
+- Business attendance approval, ratings, completed job workflow.
+- Worker reputation tiers: **Bronze** (10 shifts), **Silver** (50 shifts), **Gold** (100 shifts).
+- **Verified Work Records module**: worker work history, approved hours, business workforce records and review history — the payment-free value layer.
+- In-app notifications, audit logs, reports, moderation and verification APIs.
+- Platform admin operations via API (no admin UI in this delivery).
 
-1. Install dependencies: `pnpm install`.
-2. Create a database and apply migrations in order:
-   - `apps/backend/drizzle/0001_initial.sql`
-   - `apps/backend/drizzle/0002_non_payment_product.sql`
-3. Configure Hyperdrive binding `HYPERDRIVE` for PostgreSQL.
-4. Create an R2 bucket named `quickgig-media`; Wrangler binds it as `MEDIA_BUCKET`.
-5. Configure Worker secrets `JWT_SECRET`, `OTP_HMAC_SECRET`, `SMS_PROVIDER_TOKEN`, and variable `SMS_PROVIDER_URL`. The SMS adapter expects JSON `{to,message}` and bearer auth. OTP fails closed until configured.
-6. Start the API: `pnpm dev:api`.
-7. Start either mobile app with its workspace start script. Set `EXPO_PUBLIC_API_URL` to the API's reachable URL; use your computer's LAN IP for a physical device rather than `localhost`.
+## Payment status
 
-## Verification and release status
-GitHub Actions workspace typecheck passed. The migrations have not yet been run against a provisioned PostgreSQL/PostGIS database, and end-to-end flows have not yet been tested with real Hyperdrive, R2, SMS credentials or physical Android/iOS devices. External Hyperdrive, R2 bucket, SMS credentials, platform-admin seed account, privacy/legal review and native development builds are required before a production release. Background location is deliberately not enabled; attendance requests location only during explicit shift check-in/out.
+Payment is intentionally deferred. No checkout, Razorpay, wallet, financial ledger, withdrawal or payout workflow exists. Hourly rates are stored and displayed as job information only.
 
-See [API reference](docs/API.md), [development setup](docs/DEVELOPMENT.md), [product scope](docs/PRODUCT_SCOPE.md) and [reference research](docs/REFERENCE_RESEARCH.md).
+## How to run locally
+
+**Requirements:** Node.js 22.13+, pnpm 10+, PostgreSQL with PostGIS, Cloudflare account.
+
+```bash
+# 1. Install dependencies
+pnpm install
+
+# 2. Apply database migrations (in order)
+#    apps/backend/drizzle/0001_initial.sql
+#    apps/backend/drizzle/0002_non_payment_product.sql
+
+# 3. Configure Cloudflare Wrangler (apps/backend/wrangler.toml)
+#    HYPERDRIVE binding -> your PostgreSQL database
+#    MEDIA_BUCKET binding -> R2 bucket named "quickgig-media"
+#    Secrets: JWT_SECRET, OTP_HMAC_SECRET, SMS_PROVIDER_TOKEN
+#    Variable: SMS_PROVIDER_URL
+
+# 4. Start the API
+pnpm dev:api
+
+# 5. Start a mobile app (set EXPO_PUBLIC_API_URL to the API URL first)
+pnpm --filter @quickgig/worker-mobile start
+pnpm --filter @quickgig/business-mobile start
+```
+
+Use your computer's LAN IP (not `localhost`) for `EXPO_PUBLIC_API_URL` when running on a physical device.
+
+## Development commands
+
+```bash
+pnpm typecheck                          # TypeScript check — all 4 packages
+pnpm test                               # Backend unit tests (vitest, 34+ assertions)
+pnpm --filter @quickgig/backend test    # Backend tests directly
+pnpm lint                               # Lint all packages
+```
+
+## CI
+
+GitHub Actions runs on every push to `main`/`feature/**` and on PRs to `main`:
+
+1. **typecheck** — `pnpm install --frozen-lockfile` + `pnpm typecheck`
+2. **test** — runs after typecheck; `pnpm --filter @quickgig/backend test`
+
+## Before production
+
+- Run both migrations on a provisioned PostgreSQL/PostGIS database.
+- Configure Hyperdrive, R2 and SMS provider credentials.
+- Provision a platform-admin account directly in the database (OTP registration does not allow admin self-registration).
+- End-to-end testing: tenant isolation, headcount concurrency, geofence, photo ownership.
+- Android physical-device and iOS TestFlight testing.
+- Privacy policy, data retention, legal review and app-store permissions sign-off.
+
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for a full setup guide, [docs/PRODUCT_SCOPE.md](docs/PRODUCT_SCOPE.md) for feature details, [docs/API.md](docs/API.md) for the API reference, and [docs/ROADMAP.md](docs/ROADMAP.md) for the delivery roadmap.

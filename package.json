@@ -6,7 +6,8 @@
   "scripts": {
     "dev:api": "pnpm --filter @quickgig/backend dev",
     "typecheck": "pnpm -r typecheck",
-    "lint": "pnpm -r lint"
+    "lint": "pnpm -r lint",
+    "test": "pnpm --filter @quickgig/backend test"
   },
   "devDependencies": { "typescript": "^5.8.3", "prettier": "^3.5.3" }
 }
