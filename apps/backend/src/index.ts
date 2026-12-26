@@ -3,7 +3,7 @@ import {cors} from 'hono/cors';
 import {logger} from 'hono/logger';
 import {healthRoutes} from './routes/health';
 import {v1Routes} from './routes/v1';
-export type Env={Bindings:{APP_ENV?:string;ALLOWED_ORIGINS?:string;HYPERDRIVE?:Hyperdrive;JWT_SECRET?:string;OTP_HMAC_SECRET?:string;SMS_PROVIDER_URL?:string;SMS_PROVIDER_TOKEN?:string};Variables:{authUser:{id:string;role:'worker'|'business'|'platform_admin'}}};
+export type Env={Bindings:{APP_ENV?:string;ALLOWED_ORIGINS?:string;HYPERDRIVE?:Hyperdrive;JWT_SECRET?:string;OTP_HMAC_SECRET?:string;SMS_PROVIDER_URL?:string;SMS_PROVIDER_TOKEN?:string;MEDIA_BUCKET?:R2Bucket};Variables:{authUser:{id:string;role:'worker'|'business'|'platform_admin'}}};
 const app=new Hono<Env>().basePath('/api');
 app.use('*',logger());
 app.use('*',cors({origin:(origin,c)=>{if(!origin)return '*';const allowed=(c.env.ALLOWED_ORIGINS??'').split(',').map(v=>v.trim()).filter(Boolean);const local=c.env.APP_ENV!=='production'&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);return allowed.includes(origin)||local?origin:'';},allowMethods:['GET','POST','PATCH','DELETE','OPTIONS'],allowHeaders:['Content-Type','Authorization','Idempotency-Key'],maxAge:86400}));
