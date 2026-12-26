@@ -299,17 +299,23 @@ export const workforceRoutes = new Hono<Env>()
     const{db,client}=getDb(database(c)!);
     const [row]=await db.select({job:jobs,owner:businesses.ownerUserId}).from(jobs).innerJoin(businesses,eq(jobs.businessId,businesses.id)).where(eq(jobs.id,c.req.param('id'))).limit(1);if(!row)return fail(c,'NOT_FOUND','Job not found',404);if(row.owner!==u.id)return fail(c,'FORBIDDEN','You do not own this job',403);if(row.job.status==='completed'||row.job.status==='filled'&&p.data.status==='draft')return fail(c,'INVALID_TRANSITION','This job cannot be moved to that status',409);
     // Venue repairs run in one transaction: the geography update must verify,
-    // otherwise nothing (job fields included) is persisted.
-    const updated=await client.begin(async tx=>{
-      const[next]=await tx`UPDATE jobs SET title=COALESCE(${p.data.title??null},title),description=COALESCE(${p.data.description??null},description),reporting_instructions=COALESCE(${p.data.reportingInstructions??null},reporting_instructions),dress_code=COALESCE(${p.data.dressCode??null},dress_code),meals_provided=COALESCE(${p.data.mealsProvided??null},meals_provided),transport_provided=COALESCE(${p.data.transportProvided??null},transport_provided),city=COALESCE(${p.data.city??null},city),location_text=COALESCE(${p.data.locationText??null},location_text),latitude=COALESCE(${p.data.latitude??null},latitude),longitude=COALESCE(${p.data.longitude??null},longitude),status=COALESCE(${p.data.status??null},status) WHERE id=${row.job.id} RETURNING *`;
-      if(p.data.latitude!==undefined&&p.data.longitude!==undefined){
-        await tx`UPDATE jobs SET location=ST_SetSRID(ST_MakePoint(${p.data.longitude},${p.data.latitude}),4326)::geography WHERE id=${row.job.id}`;
-        const verified=await tx`SELECT location IS NOT NULL AS ok FROM jobs WHERE id=${row.job.id}`;
-        if(!verified[0]?.ok)return {error:'JOB_GEOFENCE_UNAVAILABLE',row:undefined as any};
-      }
-      return {error:undefined as string|undefined,row:next};
-    });
-    if(updated.error==='JOB_GEOFENCE_UNAVAILABLE')return fail(c,'JOB_GEOFENCE_UNAVAILABLE','The venue location could not be saved; the job update was rolled back',409);
+    // otherwise the transaction throws and nothing (job fields included) is
+    // persisted.
+    let updated:{error?:string;row:any};
+    try{
+      updated=await client.begin(async tx=>{
+        const[next]=await tx`UPDATE jobs SET title=COALESCE(${p.data.title??null},title),description=COALESCE(${p.data.description??null},description),reporting_instructions=COALESCE(${p.data.reportingInstructions??null},reporting_instructions),dress_code=COALESCE(${p.data.dressCode??null},dress_code),meals_provided=COALESCE(${p.data.mealsProvided??null},meals_provided),transport_provided=COALESCE(${p.data.transportProvided??null},transport_provided),city=COALESCE(${p.data.city??null},city),location_text=COALESCE(${p.data.locationText??null},location_text),latitude=COALESCE(${p.data.latitude??null},latitude),longitude=COALESCE(${p.data.longitude??null},longitude),status=COALESCE(${p.data.status??null},status) WHERE id=${row.job.id} RETURNING *`;
+        if(p.data.latitude!==undefined&&p.data.longitude!==undefined){
+          await tx`UPDATE jobs SET location=ST_SetSRID(ST_MakePoint(${p.data.longitude},${p.data.latitude}),4326)::geography WHERE id=${row.job.id}`;
+          const verified=await tx`SELECT location IS NOT NULL AS ok FROM jobs WHERE id=${row.job.id}`;
+          if(!verified[0]?.ok)throw new Error('JOB_GEOFENCE_UNAVAILABLE');
+        }
+        return {error:undefined as string|undefined,row:next};
+      });
+    }catch(error){
+      if(error instanceof Error&&error.message==='JOB_GEOFENCE_UNAVAILABLE')return fail(c,'JOB_GEOFENCE_UNAVAILABLE','The venue location could not be saved; the job update was rolled back',409);
+      throw error;
+    }
     if(p.data.status==='cancelled'){const assigned=await db.select({workerUserId:shiftAssignments.workerUserId}).from(shiftAssignments).where(eq(shiftAssignments.jobId,row.job.id));await db.update(shiftAssignments).set({status:'cancelled'}).where(and(eq(shiftAssignments.jobId,row.job.id),eq(shiftAssignments.status,'assigned')));if(assigned.length)await db.insert(notifications).values(assigned.map(a=>({userId:a.workerUserId,type:'job.cancelled',title:'Shift cancelled',body:'A business has cancelled a shift you were assigned to.',data:{jobId:row.job.id}})));}
     await db.insert(auditLogs).values({actorUserId:u.id,action:'job.update',entityType:'job',entityId:row.job.id,metadata:p.data});return c.json({data:updated.row});
   })
