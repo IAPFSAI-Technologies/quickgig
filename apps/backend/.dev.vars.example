@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local Wrangler development. Never commit real values.
+APP_ENV=development
+ALLOWED_ORIGINS=http://localhost:8081,http://localhost:19006
+JWT_SECRET=replace-with-a-random-secret-at-least-32-bytes
+OTP_HMAC_SECRET=use-a-separate-random-secret
+SMS_PROVIDER_URL=https://your-approved-sms-provider.example/api/send
+SMS_PROVIDER_TOKEN=replace-with-provider-token
