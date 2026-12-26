@@ -223,4 +223,22 @@ export const workforceRoutes = new Hono<Env>()
     const p=z.object({status:z.enum(['under_review','resolved','dismissed']),resolution:z.string().max(2000).optional()}).safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','Invalid moderation decision');
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
     const {db,client}=createDb(database(c)!);try{const [row]=await db.update(moderationCases).set({...p.data,reviewedBy:u.id,updatedAt:new Date()}).where(eq(moderationCases.id,c.req.param('id'))).returning();if(!row)return fail(c,'NOT_FOUND','Case not found',404);await db.insert(auditLogs).values({actorUserId:u.id,action:'moderation.update',entityType:'moderation_case',entityId:row.id,metadata:p.data});return c.json({data:row});}finally{await client.end();}
+  .get('/business/profile',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='business')return fail(c,'FORBIDDEN','Business account required',403);
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{const [row]=await db.select().from(businesses).where(eq(businesses.ownerUserId,u.id)).limit(1);return c.json({data:row??null});}finally{await client.end();}
+  })
+  .put('/business/profile',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='business')return fail(c,'FORBIDDEN','Business account required',403);
+    const p=z.object({name:z.string().min(2).max(160),description:z.string().max(3000).optional(),city:z.string().min(2).max(80).default('Bengaluru'),phone:z.string().regex(/^\\+?[1-9]\\d{7,14}$/).optional(),email:z.string().email().max(254).optional(),address:z.string().max(1000).optional(),category:z.string().max(80).optional(),website:z.string().url().max(255).optional()}).safeParse(await c.req.json().catch(()=>null));
+    if(!p.success)return fail(c,'VALIDATION_ERROR','Check business profile details');
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{const [existing]=await db.select().from(businesses).where(eq(businesses.ownerUserId,u.id)).limit(1);const [row]=existing?await db.update(businesses).set({...p.data,updatedAt:new Date()}).where(eq(businesses.id,existing.id)).returning():await db.insert(businesses).values({ownerUserId:u.id,...p.data}).returning();return c.json({data:row});}finally{await client.end();}
+  })
+  .patch('/business/jobs/:id',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='business')return fail(c,'FORBIDDEN','Business account required',403);
+    const p=z.object({status:z.enum(['draft','published','cancelled']),title:z.string().min(3).max(160).optional(),description:z.string().min(20).max(5000).optional(),reportingInstructions:z.string().max(2000).optional(),dressCode:z.string().max(500).optional(),mealsProvided:z.boolean().optional(),transportProvided:z.boolean().optional()}).safeParse(await c.req.json().catch(()=>null));
+    if(!p.success)return fail(c,'VALIDATION_ERROR','Invalid job update');
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{const [row]=await db.select({job:jobs,owner:businesses.ownerUserId}).from(jobs).innerJoin(businesses,eq(jobs.businessId,businesses.id)).where(eq(jobs.id,c.req.param('id'))).limit(1);if(!row)return fail(c,'NOT_FOUND','Job not found',404);if(row.owner!==u.id)return fail(c,'FORBIDDEN','You do not own this job',403);if(row.job.status==='completed'||row.job.status==='filled'&&p.data.status==='draft')return fail(c,'INVALID_TRANSITION','This job cannot be moved to that status',409);const [updated]=await db.update(jobs).set({...p.data}).where(eq(jobs.id,row.job.id)).returning();await db.insert(auditLogs).values({actorUserId:u.id,action:'job.update',entityType:'job',entityId:row.job.id,metadata:p.data});return c.json({data:updated});}finally{await client.end();}
   });
