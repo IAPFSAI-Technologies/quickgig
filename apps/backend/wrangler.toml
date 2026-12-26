@@ -16,3 +16,8 @@ ALLOWED_ORIGINS = "http://localhost:8081,http://localhost:19006"
 # id = "REPLACE_WITH_HYPERDRIVE_ID"
 #
 # Configure R2, Queues and Durable Objects only when their modules are implemented.
+
+# Private shift evidence uploads (create the bucket before production deploy).
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "quickgig-media"
