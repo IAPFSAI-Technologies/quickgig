@@ -144,7 +144,7 @@ export const workforceRoutes = new Hono<Env>()
       if(!row.inside)return fail(c,'OUTSIDE_GEOFENCE','You must be at the job venue to check in',422);
       const [attendance]=await db.insert(shiftAttendance).values({assignmentId:row.assignment_id,checkInAt:new Date(),checkInLat:p.data.latitude,checkInLng:p.data.longitude,checkInAccuracyM:p.data.accuracyM,checkInPhotoKey:p.data.photoKey}).onConflictDoNothing().returning();
       if(!attendance)return fail(c,'ALREADY_CHECKED_IN','Check-in already exists',409);
-      await db.update(shiftAssignments).set({status:'in_progress'}).where(eq(shiftAssignments.id,row.assignment_id));
+      await db.update(shiftAssignments).set({status:'in_progress'}).where(eq(shiftAssignments.id,row.assignment_id));await db.update(jobs).set({status:'in_progress'}).where(eq(jobs.id,row.job_id));
       await db.insert(auditLogs).values({actorUserId:u.id,action:'attendance.check_in',entityType:'shift_assignment',entityId:row.assignment_id,metadata:{accuracyM:p.data.accuracyM}});
       return c.json({data:attendance},201);
     }finally{await client.end();}
@@ -241,4 +241,43 @@ export const workforceRoutes = new Hono<Env>()
     if(!p.success)return fail(c,'VALIDATION_ERROR','Invalid job update');
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
     const {db,client}=createDb(database(c)!);try{const [row]=await db.select({job:jobs,owner:businesses.ownerUserId}).from(jobs).innerJoin(businesses,eq(jobs.businessId,businesses.id)).where(eq(jobs.id,c.req.param('id'))).limit(1);if(!row)return fail(c,'NOT_FOUND','Job not found',404);if(row.owner!==u.id)return fail(c,'FORBIDDEN','You do not own this job',403);if(row.job.status==='completed'||row.job.status==='filled'&&p.data.status==='draft')return fail(c,'INVALID_TRANSITION','This job cannot be moved to that status',409);const [updated]=await db.update(jobs).set({...p.data}).where(eq(jobs.id,row.job.id)).returning();await db.insert(auditLogs).values({actorUserId:u.id,action:'job.update',entityType:'job',entityId:row.job.id,metadata:p.data});return c.json({data:updated});}finally{await client.end();}
+  .post('/business/jobs/:id/complete',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='business')return fail(c,'FORBIDDEN','Business account required',403);
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{
+      const [job]=await db.select({job:jobs,owner:businesses.ownerUserId}).from(jobs).innerJoin(businesses,eq(jobs.businessId,businesses.id)).where(eq(jobs.id,c.req.param('id'))).limit(1);
+      if(!job)return fail(c,'NOT_FOUND','Job not found',404);if(job.owner!==u.id)return fail(c,'FORBIDDEN','You do not own this job',403);
+      const totals=await db.execute(sql`SELECT COUNT(sa.id)::int AS total, COUNT(sa.id) FILTER (WHERE sa.status='completed')::int AS completed, COUNT(sa.id) FILTER (WHERE sa.status='completed' AND att.approved_at IS NOT NULL)::int AS approved FROM shift_assignments sa LEFT JOIN shift_attendance att ON att.assignment_id=sa.id WHERE sa.job_id=${job.job.id}`);
+      const t=totals[0] as any;if(Number(t?.total??0)===0||Number(t?.total)!==Number(t?.completed)||Number(t?.total)!==Number(t?.approved))return fail(c,'SHIFTS_NOT_APPROVED','Every assigned worker must complete the shift and have attendance approved',409);
+      const [updated]=await db.update(jobs).set({status:'completed'}).where(eq(jobs.id,job.job.id)).returning();
+      await db.insert(auditLogs).values({actorUserId:u.id,action:'job.complete',entityType:'job',entityId:job.job.id});
+      return c.json({data:updated});
+    }finally{await client.end();}
+  })
+  .get('/admin/overview',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='platform_admin')return fail(c,'FORBIDDEN','Platform admin required',403);
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{const rows=await db.execute(sql`SELECT (SELECT COUNT(*)::int FROM users WHERE role='worker') AS workers,(SELECT COUNT(*)::int FROM users WHERE role='business') AS businesses,(SELECT COUNT(*)::int FROM jobs) AS jobs,(SELECT COUNT(*)::int FROM jobs WHERE status='published') AS published_jobs,(SELECT COUNT(*)::int FROM moderation_cases WHERE status='open') AS open_reports,(SELECT COUNT(*)::int FROM businesses WHERE verification_status='pending') AS pending_business_verification,(SELECT COUNT(*)::int FROM worker_profiles WHERE verification_status='pending') AS pending_worker_verification`);return c.json({data:rows[0]});}finally{await client.end();}
+  })
+  .get('/admin/businesses',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='platform_admin')return fail(c,'FORBIDDEN','Platform admin required',403);
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{return c.json({data:await db.select().from(businesses).orderBy(desc(businesses.createdAt)).limit(200)});}finally{await client.end();}
+  })
+  .patch('/admin/businesses/:id/verification',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='platform_admin')return fail(c,'FORBIDDEN','Platform admin required',403);
+    const p=z.object({status:z.enum(['pending','verified','rejected']),notes:z.string().max(2000).optional()}).safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','Invalid verification decision');
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{const [row]=await db.update(businesses).set({verificationStatus:p.data.status,verificationNotes:p.data.notes??null,updatedAt:new Date()}).where(eq(businesses.id,c.req.param('id'))).returning();if(!row)return fail(c,'NOT_FOUND','Business not found',404);await db.insert(auditLogs).values({actorUserId:u.id,action:'business.verify',entityType:'business',entityId:row.id,metadata:{status:p.data.status}});return c.json({data:row});}finally{await client.end();}
+  })
+  .get('/admin/workers',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='platform_admin')return fail(c,'FORBIDDEN','Platform admin required',403);
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{return c.json({data:await db.select({user:users,profile:workerProfiles}).from(users).leftJoin(workerProfiles,eq(workerProfiles.userId,users.id)).where(eq(users.role,'worker')).orderBy(desc(users.createdAt)).limit(200)});}finally{await client.end();}
+  })
+  .patch('/admin/workers/:id/verification',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='platform_admin')return fail(c,'FORBIDDEN','Platform admin required',403);
+    const p=z.object({status:z.enum(['pending','verified','rejected'])}).safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','Invalid verification decision');
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{const [row]=await db.update(workerProfiles).set({verificationStatus:p.data.status,updatedAt:new Date()}).where(eq(workerProfiles.userId,c.req.param('id'))).returning();if(!row)return fail(c,'NOT_FOUND','Worker profile not found',404);await db.insert(auditLogs).values({actorUserId:u.id,action:'worker.verify',entityType:'worker',entityId:row.userId,metadata:{status:p.data.status}});return c.json({data:row});}finally{await client.end();}
   });
