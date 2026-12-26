@@ -1,45 +1,42 @@
-# QuickGig product scope from supplied prototypes
+# QuickGig product scope — prototype requirements
 
-The two supplied HTML prototypes are the product reference for the first complete release. They are prototypes, not proof of backend capability. Preserve their core workflows while improving data integrity, accessibility and security.
+The supplied Worker and Business HTML prototypes define the target workflows. Payment functionality is explicitly excluded from the current delivery phase.
 
-## Worker journey
-1. Choose Bengaluru or a neighbourhood; select multiple work areas.
-2. Browse jobs; filter by title/category, location and date range.
-3. Open job details: work date, shift time, reporting time, dress code, venue, duties, important instructions, worker rate and estimated earnings.
-4. Review and accept the worker agreement for that job; record agreement version and timestamp.
-5. Apply; show application status and business decision.
-6. When selected, view upcoming shift and attendance instructions.
-7. At venue, capture arrival photo and location; submit check-in. At end of shift, submit check-out. Handle offline submissions safely and clearly.
-8. Show completed work, verified hours, earnings, pending/available/withdrawn balances, platform fee transparency, payout method and withdrawal requests.
-9. Show worker tier progression and ratings based on completed/verified work.
+## Worker app
+1. Phone OTP sign-in and persistent secure session.
+2. Worker profile: name, headline, skills, languages, experience, city, availability.
+3. Multiple preferred work areas and job search by keyword, category and date range.
+4. Job details: schedule, venue, duties, reporting instructions, dress code, meals, transport and hourly rate.
+5. Versioned worker agreement acceptance before applying.
+6. Application status and selected/upcoming shifts.
+7. Shift arrival and departure photo evidence with GPS coordinates and accuracy; server-side venue geofence checks.
+8. Completed shift history, approved hours, ratings, reputation tier progress and in-app notifications.
 
-## Business journey
-1. Business account and organization profile; contact, phone, email, address and category.
-2. Dashboard metrics: active requirements, confirmed workers, applications awaiting review, completed jobs.
-3. Create requirement: title, category, headcount, date, work address, start/end time, hourly customer rate, meals, transport and detailed requirements.
-4. See a clear wage estimate and separately disclosed platform fee before publishing.
-5. Manage own requirements; review applicant profiles; shortlist, accept, reject and assign within headcount.
-6. Communicate job instructions and changes.
-7. Review attendance evidence and approved hours; complete shift; resolve disputes; rate worker.
-8. View invoices, charges, payment status and history.
+## Business app
+1. OTP sign-in and business organization profile.
+2. Dashboard metrics: active jobs, pending applicants, confirmed workers and completed jobs.
+3. Job creation: title, category, headcount, venue coordinates/address, date/time, hourly rate, reporting instructions, dress code, meals and transport.
+4. Job listing management and cancellation.
+5. Applicant profile review, shortlist, accept, reject and capacity-safe assignment.
+6. Assigned shift attendance and evidence review; approve hours.
+7. Rate workers after approved completed shifts and mark a job complete only after all assigned shifts are completed and approved.
 
-## Admin journey
-- Moderate requirements and reports.
-- Verify business and worker identity/status.
-- Audit attendance exceptions, job changes and financial actions.
-- Configure pricing/fees and view platform performance.
+## Platform operations
+- Worker and business verification controls.
+- Reports, moderation case lifecycle, audit trail and platform overview.
+- In-app notification records for important workflow changes.
 
-## Money model from the prototype
-The prototype illustrates ₹100/hour worker pay plus ₹10/hour platform fee, minimum ₹110/hour customer rate. Treat this as a configurable product default only—not a hardcoded universal price. Persist all money in integer paise. Show the customer rate, worker rate and platform fee separately; compute payable hours from approved attendance, not the mobile client.
+## Non-payment boundary
+The current phase does not include payment collection, Razorpay, wallets, earnings balances, financial ledger, withdrawals, payouts, refunds or invoices. Hourly rate is stored/displayed as job information; no money movement is performed.
 
-## Release acceptance gates
-- A worker can apply only once per job and cannot apply to unavailable/filled jobs.
-- A business can only view/manage its own jobs and applicants.
-- Accepted headcount cannot exceed workers_needed.
-- Attendance check-in requires an accepted assignment, valid time window, acceptable location accuracy and server-side geofence validation (or audited manual exception).
-- A check-out must follow a check-in; duration and overtime are server-computed.
-- Earnings and withdrawals are derived from immutable ledger events; client never writes balance totals.
-- Payment webhooks are signature-verified and idempotent.
-- Sensitive operations are audited; phone, identity and location data are access-controlled.
-- Both apps show loading, empty, error, offline and success states.
-- Unit/integration tests, typecheck, migration checks and physical-device attendance tests pass before production release.
+## Acceptance and security gates
+- A worker can apply once per job and must accept the current agreement version.
+- A business can only view/manage its own jobs, applicants and shifts.
+- Accepted assignments cannot exceed the job's required headcount; the database job row is locked during acceptance.
+- Check-in/out requires an assigned worker, valid shift, uploaded evidence, acceptable GPS accuracy and server-side geofence validation.
+- Check-out requires a prior check-in; attendance approval is a separate business action.
+- A job cannot be completed until every assigned worker has completed the shift and attendance is approved.
+- Sensitive admin actions and workflow transitions are audited.
+- Phone, identity and location data are access-controlled and minimized.
+- Both mobile apps require loading, empty, error and success states; offline attendance retry remains a verification/release task.
+- Unit/integration tests, typecheck, migration checks and physical-device tests must pass before production use.
