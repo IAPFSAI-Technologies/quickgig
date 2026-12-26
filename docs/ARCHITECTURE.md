@@ -1,37 +1,41 @@
-# QuickGig Architecture
+# QuickGig architecture
 
 ## Product topology
-Two mobile clients (Worker and Business) communicate with one versioned API. There is no customer-facing web application in the initial product scope.
+- Worker mobile app (Expo Router / React Native).
+- Business mobile app (Expo Router / React Native).
+- Versioned Hono API on Cloudflare Workers.
+- PostgreSQL + PostGIS as the source of truth, reached through Cloudflare Hyperdrive.
+- Private R2 object storage for attendance evidence.
 
-## Backend boundaries
-- Identity & access: OTP challenge, verified phone, sessions, refresh-token rotation, role checks.
-- Worker: profile, skills, availability, service areas, verification status.
-- Business: organization, business members, KYC status, billing profile.
-- Marketplace: job requirements, slots, applications, selection, waitlist and replacement.
-- Workforce operations: shift assignment, geofence policy, check-in/out evidence, approval and disputes.
-- Money: customer charges, worker payable, platform fee, refunds and payout ledger.
-- Communications: push, SMS/email adapters and notification preferences.
+## Non-payment domain boundaries
+- Identity: phone OTP, JWT role checks and persistent client-side secure token storage.
+- Worker: profile, skills, languages, experience, availability, preferred service areas, reviews and tier progress.
+- Business: organization profile, verification status and job ownership.
+- Marketplace: job publishing, discovery filters, versioned agreement consent, applications and capacity-safe assignments.
+- Shift operations: assigned shifts, venue geofence, check-in/out evidence, attendance approval, cancellation and completion.
+- Trust and safety: reports, moderation cases, KYC/verification decisions, audit logs and in-app notifications.
 
-## Data principles
-- PostgreSQL is the source of truth.
-- Use PostGIS for radius and nearby-job queries.
-- Store money as integer paise, never floating-point rupees.
-- Use database transactions and unique constraints for worker slot allocation and payment idempotency.
-- Store timestamps in UTC; render in Asia/Kolkata in the clients.
-- Keep an append-only financial ledger; balances are derived from ledger entries.
-- R2 stores photos/documents; database stores metadata and object keys only.
+## Lifecycle rules
+- Workers must accept the current agreement version before applying.
+- One application per worker/job is enforced by a unique database constraint.
+- Business acceptance locks the job row and checks available headcount before creating an assignment.
+- Assignment states: assigned → in_progress → completed; cancellation is explicit and audited.
+- Attendance requires an assignment, an acceptable GPS accuracy reading, a shift time window, an uploaded evidence photo and server-side PostGIS distance validation.
+- Business approval is separate from worker check-out. A job is completed only when every assigned shift is completed and attendance is approved.
+- Reviews are unique per assignment/reviewer and can only be created after attendance approval.
 
-## Cloudflare usage
-- Workers: stateless HTTP API.
-- Hyperdrive: pooled connection path to managed PostgreSQL.
-- R2: private object storage with short-lived signed access.
-- Queues: retryable notifications and non-critical asynchronous work.
-- Durable Objects: only where ordered coordination or live presence is required; not a substitute for PostgreSQL transactions.
+## Location and privacy
+- No continuous worker tracking is enabled. The app requests foreground location only when the worker explicitly checks in or out.
+- Coordinates, accuracy, capture timestamps and private R2 photo object keys are recorded for attendance.
+- Businesses can only access applicants, assignments and attendance for their own jobs.
+- Applicant phone numbers are not exposed in the applicant list.
+- Admin verification/moderation actions are recorded in audit logs.
 
-## Security baseline
-- No secrets in source control or mobile bundles.
-- Verify Razorpay webhook signatures server-side.
-- Use idempotency keys for payment and payout operations.
-- Enforce role and business-tenant authorization on every protected API.
-- Minimize location collection; collect shift attendance evidence with explicit permission and retention rules.
-- Audit sensitive admin, KYC, attendance and financial actions.
+## Cloudflare services
+- Workers: stateless API.
+- Hyperdrive: pooled PostgreSQL connection path.
+- R2: private attendance photo storage.
+- Queues and Durable Objects are not required by the current synchronous MVP; introduce them only for retryable fanout or ordered coordination when needed.
+
+## Explicitly deferred
+Payment collection, Razorpay, wallet balances, financial ledger, withdrawals, payouts, refunds and invoices are not implemented in this phase.
