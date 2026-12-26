@@ -17,6 +17,7 @@ Bengaluru-first on-demand workforce marketplace with separate Worker and Busines
 - Assignment schedule, geofence-based arrival/departure with GPS accuracy and photo evidence.
 - Business attendance approval, ratings, completed job workflow, in-app notifications, audit logs and moderation/verification APIs.
 - Worker reputation/tier progress based on completed shifts and ratings.
+- Verified Work Records (the current non-payment replacement): worker work history, approved hours, business workforce records and review history.
 
 ## Payment scope
 Payment is intentionally deferred: no checkout, Razorpay, wallet, financial ledger, withdrawal or payout workflow is included. Hourly rates are displayed as job information only.
