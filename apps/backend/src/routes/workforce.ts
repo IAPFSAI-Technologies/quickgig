@@ -86,7 +86,7 @@ export const workforceRoutes = new Hono<Env>()
       const [job]=await db.select({id:jobs.id,businessOwner:businesses.ownerUserId}).from(jobs).innerJoin(businesses,eq(jobs.businessId,businesses.id)).where(eq(jobs.id,c.req.param('id'))).limit(1);
       if(!job)return fail(c,'NOT_FOUND','Job not found',404);if(job.businessOwner!==u.id)return fail(c,'FORBIDDEN','You do not own this job',403);
       const rows=await db.select({application:applications,worker:users,profile:workerProfiles}).from(applications).innerJoin(users,eq(applications.workerUserId,users.id)).leftJoin(workerProfiles,eq(workerProfiles.userId,users.id)).where(eq(applications.jobId,job.id)).orderBy(desc(applications.createdAt));
-      return c.json({data:rows.map(r=>({application:r.application,worker:{id:r.worker.id,fullName:r.worker.fullName,phone:r.worker.phone},profile:r.profile}))});
+      return c.json({data:rows.map(r=>({application:r.application,worker:{id:r.worker.id,fullName:r.worker.fullName},profile:r.profile}))});
     }finally{await client.end();}
   })
 
