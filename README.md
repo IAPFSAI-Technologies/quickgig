@@ -23,3 +23,8 @@ See docs/API.md. API base path is /api; versioned routes live under /api/v1.
 
 ## Important release status
 This repository contains the application foundation and initial marketplace workflows. Payment capture/payouts, shift attendance/geofencing, push delivery, KYC verification, production observability, full profile editing UI and app-store release hardening are not yet complete. Do not use for production hiring or payments until those controls and integrations are implemented and tested.
+
+
+## Product reference
+- Full supplied prototype scope: [docs/PRODUCT_SCOPE.md](docs/PRODUCT_SCOPE.md)
+- Open-source architecture research and adoption decisions: [docs/REFERENCE_RESEARCH.md](docs/REFERENCE_RESEARCH.md)
