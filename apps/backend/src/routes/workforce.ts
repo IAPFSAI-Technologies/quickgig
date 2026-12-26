@@ -226,6 +226,7 @@ export const workforceRoutes = new Hono<Env>()
     const p=z.object({status:z.enum(['under_review','resolved','dismissed']),resolution:z.string().max(2000).optional()}).safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','Invalid moderation decision');
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
     const {db,client}=createDb(database(c)!);try{const [row]=await db.update(moderationCases).set({...p.data,reviewedBy:u.id,updatedAt:new Date()}).where(eq(moderationCases.id,c.req.param('id'))).returning();if(!row)return fail(c,'NOT_FOUND','Case not found',404);await db.insert(auditLogs).values({actorUserId:u.id,action:'moderation.update',entityType:'moderation_case',entityId:row.id,metadata:p.data});return c.json({data:row});}finally{await client.end();}
+  })
   .get('/business/profile',async c=>{
     const u=c.get('authUser') as AuthUser;if(u.role!=='business')return fail(c,'FORBIDDEN','Business account required',403);
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
@@ -244,6 +245,7 @@ export const workforceRoutes = new Hono<Env>()
     if(!p.success)return fail(c,'VALIDATION_ERROR','Invalid job update');
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
     const {db,client}=createDb(database(c)!);try{const [row]=await db.select({job:jobs,owner:businesses.ownerUserId}).from(jobs).innerJoin(businesses,eq(jobs.businessId,businesses.id)).where(eq(jobs.id,c.req.param('id'))).limit(1);if(!row)return fail(c,'NOT_FOUND','Job not found',404);if(row.owner!==u.id)return fail(c,'FORBIDDEN','You do not own this job',403);if(row.job.status==='completed'||row.job.status==='filled'&&p.data.status==='draft')return fail(c,'INVALID_TRANSITION','This job cannot be moved to that status',409);const [updated]=await db.update(jobs).set({...p.data}).where(eq(jobs.id,row.job.id)).returning();if(p.data.status==='cancelled'){const assigned=await db.select({workerUserId:shiftAssignments.workerUserId}).from(shiftAssignments).where(eq(shiftAssignments.jobId,row.job.id));await db.update(shiftAssignments).set({status:'cancelled'}).where(and(eq(shiftAssignments.jobId,row.job.id),eq(shiftAssignments.status,'assigned')));if(assigned.length)await db.insert(notifications).values(assigned.map(a=>({userId:a.workerUserId,type:'job.cancelled',title:'Shift cancelled',body:'A business has cancelled a shift you were assigned to.',data:{jobId:row.job.id}})));}await db.insert(auditLogs).values({actorUserId:u.id,action:'job.update',entityType:'job',entityId:row.job.id,metadata:p.data});return c.json({data:updated});}finally{await client.end();}
+  })
   .post('/business/jobs/:id/complete',async c=>{
     const u=c.get('authUser') as AuthUser;if(u.role!=='business')return fail(c,'FORBIDDEN','Business account required',403);
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
