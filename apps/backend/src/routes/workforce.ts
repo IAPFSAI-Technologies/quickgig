@@ -199,7 +199,7 @@ export const workforceRoutes = new Hono<Env>()
   .get('/me/reviews',async c=>{
     const u=c.get('authUser') as AuthUser;if(u.role!=='worker')return fail(c,'FORBIDDEN','Worker account required',403);
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
-    const {db,client}=createDb(database(c)!);try{const reviews=await db.select().from(workerReviews).where(eq(workerReviews.workerUserId,u.id)).orderBy(desc(workerReviews.createdAt));const avg=reviews.length?reviews.reduce((n,r)=>n+r.rating,0)/reviews.length:0;return c.json({data:{averageRating:Number(avg.toFixed(2)),total:reviews.length,reviews}});}finally{await client.end();}
+    const {db,client}=createDb(database(c)!);try{const reviews=await db.select().from(workerReviews).where(eq(workerReviews.workerUserId,u.id)).orderBy(desc(workerReviews.createdAt));const completed=await db.select().from(shiftAssignments).where(and(eq(shiftAssignments.workerUserId,u.id),eq(shiftAssignments.status,'completed')));const avg=reviews.length?reviews.reduce((n,r)=>n+r.rating,0)/reviews.length:0;const count=completed.length;const tier=count>=50&&avg>=4.8?{name:'Gold',next:'Gold',target:50}:count>=20&&avg>=4.5?{name:'Silver',next:'Gold',target:50}:count>=5&&avg>=4?{name:'Bronze',next:'Silver',target:20}:{name:'Newcomer',next:'Bronze',target:5};return c.json({data:{averageRating:Number(avg.toFixed(2)),total:reviews.length,completedShifts:count,tier:{...tier,progress:Math.min(100,Math.round(count/tier.target*100))},reviews}});}finally{await client.end();}
   })
 
   // In-app notifications and user-submitted moderation cases.
