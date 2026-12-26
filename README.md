@@ -35,6 +35,6 @@ Requirements: Node.js 22.13+, pnpm 10+, PostgreSQL with PostGIS, and a Cloudflar
 7. Start either mobile app with its workspace start script. Set `EXPO_PUBLIC_API_URL` to the API's reachable URL; use your computer's LAN IP for a physical device rather than `localhost`.
 
 ## Verification and release status
-The feature branch contains implementation code and migrations, but it has **not yet been installed, typechecked, integration-tested or run on physical Android/iOS devices in this environment**. External Hyperdrive, R2 bucket, SMS credentials, platform-admin seed account, privacy/legal review and native development builds are required before a production release. Background location is deliberately not enabled; attendance requests location only during explicit shift check-in/out.
+GitHub Actions workspace typecheck passed. The migrations have not yet been run against a provisioned PostgreSQL/PostGIS database, and end-to-end flows have not yet been tested with real Hyperdrive, R2, SMS credentials or physical Android/iOS devices. External Hyperdrive, R2 bucket, SMS credentials, platform-admin seed account, privacy/legal review and native development builds are required before a production release. Background location is deliberately not enabled; attendance requests location only during explicit shift check-in/out.
 
 See [API reference](docs/API.md), [development setup](docs/DEVELOPMENT.md), [product scope](docs/PRODUCT_SCOPE.md) and [reference research](docs/REFERENCE_RESEARCH.md).
