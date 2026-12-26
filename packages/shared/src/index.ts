@@ -15,3 +15,19 @@ export const pricingDefaults = {
   platformHourlyFeePaise: 1_000,
   customerHourlyRatePaise: 11_000,
 } as const;
+
+export const MIN_CUSTOMER_HOURLY_RATE_PAISE = pricingDefaults.customerHourlyRatePaise;
+
+export const CATEGORIES = [
+  { id: 'events', name: 'Events' },
+  { id: 'hospitality', name: 'Hospitality' },
+  { id: 'cleaning', name: 'Cleaning' },
+  { id: 'warehouse', name: 'Warehouse' },
+  { id: 'delivery', name: 'Delivery' },
+  { id: 'retail', name: 'Retail' },
+  { id: 'other', name: 'Other' },
+] as const;
+
+export const AGREEMENT_VERSION = 'quickgig-worker-v1';
+
+export const TIER_THRESHOLDS = { bronze: 10, silver: 50, gold: 100 } as const;
