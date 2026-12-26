@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "QuickGig Business",
+    "slug": "quickgig-business",
+    "scheme": "quickgig-business",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": false, "bundleIdentifier": "com.iapfsai.quickgig.business" },
+    "android": { "package": "com.iapfsai.quickgig.business" },
+    "plugins": ["expo-router"]
+  }
+}

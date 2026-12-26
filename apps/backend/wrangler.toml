@@ -1,0 +1,14 @@
+name = "quickgig-api"
+main = "src/index.ts"
+compatibility_date = "2026-12-26"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_ENV = "development"
+
+# Configure a real PostgreSQL database and Hyperdrive binding before deployment.
+# [[hyperdrive]]
+# binding = "HYPERDRIVE"
+# id = "REPLACE_WITH_HYPERDRIVE_ID"
+
+# Configure R2, Queues and Durable Objects only when their modules are implemented.

@@ -1,0 +1,25 @@
+{
+  "name": "@quickgig/backend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "lint": "echo 'Configure ESLint before release'"
+  },
+  "dependencies": {
+    "@hono/zod-validator": "^0.7.4",
+    "@quickgig/shared": "workspace:*",
+    "drizzle-orm": "^0.43.1",
+    "hono": "^5.0.6",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250321.0",
+    "drizzle-kit": "^0.30.5",
+    "wrangler": "^4.7.0",
+    "typescript": "^5.8.3"
+  }
+}
