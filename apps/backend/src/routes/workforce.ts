@@ -55,7 +55,7 @@ export const workforceRoutes = new Hono<Env>()
   // A worker must accept the exact agreement version before applying.
   .post('/jobs/:id/agreement',async c=>{
     const u=c.get('authUser') as AuthUser;if(u.role!=='worker')return fail(c,'FORBIDDEN','Worker account required',403);
-    const p=z.object({accepted:z.literal(true),agreementVersion:z.string().min(1).max(32)}).safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','Explicit agreement acceptance is required');
+    const p=z.object({accepted:z.literal(true),agreementVersion:z.string().min(1).max(32)}).safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','Explicit agreement acceptance is required');if(p.data.agreementVersion!==agreementVersion)return fail(c,'AGREEMENT_VERSION_STALE','Please review and accept the latest worker agreement',409);
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
     const {db,client}=createDb(database(c)!);try{
       const [job]=await db.select({id:jobs.id,status:jobs.status}).from(jobs).where(eq(jobs.id,c.req.param('id'))).limit(1);if(!job||job.status!=='published')return fail(c,'JOB_UNAVAILABLE','Job is not available',404);
