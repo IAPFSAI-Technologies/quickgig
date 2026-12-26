@@ -1,0 +1,14 @@
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS postgis;
+CREATE TABLE users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),phone varchar(16) NOT NULL UNIQUE,role varchar(24) NOT NULL CHECK(role IN('worker','business','platform_admin')),full_name varchar(120),is_active boolean NOT NULL DEFAULT true,created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE otp_challenges(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),phone varchar(16) NOT NULL,code_hash varchar(128) NOT NULL,expires_at timestamptz NOT NULL,consumed_at timestamptz,created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX otp_phone_created_idx ON otp_challenges(phone,created_at);
+CREATE TABLE worker_profiles(user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,headline varchar(140),bio text,skills text[] NOT NULL DEFAULT '{}',city varchar(80) NOT NULL DEFAULT 'Bengaluru',service_radius_km integer NOT NULL DEFAULT 15,hourly_rate_paise integer,is_available boolean NOT NULL DEFAULT true,updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE businesses(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),owner_user_id uuid NOT NULL REFERENCES users(id),name varchar(160) NOT NULL,description text,city varchar(80) NOT NULL DEFAULT 'Bengaluru',verification_status varchar(24) NOT NULL DEFAULT 'pending',created_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX business_owner_idx ON businesses(owner_user_id);
+CREATE TABLE jobs(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),business_id uuid NOT NULL REFERENCES businesses(id),title varchar(160) NOT NULL,description text NOT NULL,category varchar(32) NOT NULL,city varchar(80) NOT NULL DEFAULT 'Bengaluru',location_text varchar(240) NOT NULL,latitude double precision,longitude double precision,starts_at timestamptz NOT NULL,ends_at timestamptz NOT NULL,workers_needed integer NOT NULL DEFAULT 1 CHECK(workers_needed>0),hourly_rate_paise integer NOT NULL CHECK(hourly_rate_paise>=5000),status varchar(24) NOT NULL DEFAULT 'published',created_at timestamptz NOT NULL DEFAULT now(),CHECK(ends_at>starts_at));
+CREATE INDEX jobs_status_city_start_idx ON jobs(status,city,starts_at);
+CREATE INDEX jobs_business_idx ON jobs(business_id);
+CREATE TABLE applications(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),job_id uuid NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,worker_user_id uuid NOT NULL REFERENCES users(id),status varchar(24) NOT NULL DEFAULT 'pending',note text,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),UNIQUE(job_id,worker_user_id));
+CREATE INDEX applications_worker_idx ON applications(worker_user_id);
+CREATE INDEX applications_job_idx ON applications(job_id);
