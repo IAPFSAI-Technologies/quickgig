@@ -1,45 +1,217 @@
+/**
+ * QuickGig Business App — redesigned from the prototype HTML.
+ * Blue / indigo surface system (#1C3269 brand, #3158C8 accent).
+ *
+ * Tabs: Overview · Jobs · Post Job · Applicants · Shifts · Records · Business
+ */
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import * as SecureStore from 'expo-secure-store';
+import {
+  ActivityIndicator,
+  Alert,
+  Pressable,
+  SafeAreaView,
+  Text,
+  View,
+} from 'react-native';
 
-const API=process.env.EXPO_PUBLIC_API_URL??'http://localhost:8787/api';
-type Tab='Overview'|'Jobs'|'Post job'|'Applicants'|'Shifts'|'Records'|'Business';
-type Job={id:string;title:string;description:string;category:string;city:string;locationText:string;startsAt:string;endsAt:string;hourlyRatePaise:number;workersNeeded:number;status:string;reportingInstructions?:string;dressCode?:string;mealsProvided?:boolean;transportProvided?:boolean};
-async function api<T>(path:string,token:string,init:RequestInit={}):Promise<T>{const r=await fetch(API+path,{...init,headers:{'content-type':'application/json',Authorization:'Bearer '+token,...(init.headers??{})}});const v=await r.json();if(!r.ok)throw new Error(v.error?.message??'Request failed');return v.data as T;}
-const money=(v:number)=>'₹'+Math.round(v/100).toLocaleString('en-IN')+'/hr';
-const dt=(v:string)=>new Date(v).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'});
+import { useSession } from '../lib/store';
+import { api, Job, DashboardData } from '../lib/api';
+import { colors, s } from '../lib/theme';
 
-export default function BusinessApp(){
- const [tab,setTab]=useState<Tab>('Overview'),[token,setToken]=useState(''),[phone,setPhone]=useState('+91'),[otp,setOtp]=useState(''),[otpSent,setOtpSent]=useState(false),[busy,setBusy]=useState(false);
- const [jobs,setJobs]=useState<Job[]>([]),[dashboard,setDashboard]=useState<any>(null),[selectedJob,setSelectedJob]=useState<Job|null>(null),[applicants,setApplicants]=useState<any[]>([]),[shifts,setShifts]=useState<any[]>([]);
- const [form,setForm]=useState({businessName:'',title:'',description:'',category:'hospitality',city:'Bengaluru',locationText:'',startsAt:'',endsAt:'',workersNeeded:'1',hourlyRate:'150',reportingInstructions:'',dressCode:'',mealsProvided:false,transportProvided:false,latitude:'',longitude:''});
- const [business,setBusiness]=useState<any>({name:'',description:'',city:'Bengaluru',phone:'',email:'',address:'',category:'',website:''}),[workRecords,setWorkRecords]=useState<any>({records:[],totalCompleted:0,verifiedCompleted:0,totalApprovedMinutes:0});
- const load=useCallback(async(t:string)=>{if(!t)return;try{const [j,d,b,w]=await Promise.all([api<Job[]>('/v1/business/jobs',t),api<any>('/v1/business/dashboard',t),api<any>('/v1/business/profile',t),api<any>('/v1/business/work-records',t)]);setJobs(j);setDashboard(d);setBusiness(b??{name:'',city:'Bengaluru'});setWorkRecords(w);}catch(e){Alert.alert('QuickGig',e instanceof Error?e.message:'Could not load business data');}},[]);
- useEffect(()=>{SecureStore.getItemAsync('quickgig.business.token').then(t=>{if(t){setToken(t);load(t);}});},[]);
- useEffect(()=>{if(token)load(token);},[tab]);
- async function auth(){setBusy(true);try{if(!otpSent){await fetch(API+'/v1/auth/otp/request',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({phone,role:'business'})}).then(async r=>{const v=await r.json();if(!r.ok)throw new Error(v.error?.message??'OTP request failed');});setOtpSent(true);Alert.alert('OTP sent','Enter the verification code sent to your phone.');}else{const r=await fetch(API+'/v1/auth/otp/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({phone,code:otp,role:'business'})});const v=await r.json();if(!r.ok)throw new Error(v.error?.message??'Verification failed');await SecureStore.setItemAsync('quickgig.business.token',v.data.token);setToken(v.data.token);setOtpSent(false);setOtp('');setTab('Overview');await load(v.data.token);}}catch(e){Alert.alert('Sign in failed',e instanceof Error?e.message:'Try again');}finally{setBusy(false);}}
- async function signOut(){await SecureStore.deleteItemAsync('quickgig.business.token');setToken('');setJobs([]);setTab('Business');}
- const update=(key:keyof typeof form,value:string|boolean)=>setForm(p=>({...p,[key]:value}));
- async function publish(){if(!token){setTab('Business');return;}setBusy(true);try{const payload={...form,workersNeeded:Number(form.workersNeeded),hourlyRatePaise:Math.round(Number(form.hourlyRate)*100),startsAt:new Date(form.startsAt).toISOString(),endsAt:new Date(form.endsAt).toISOString(),latitude:form.latitude?Number(form.latitude):undefined,longitude:form.longitude?Number(form.longitude):undefined};const row=await api<Job>('/v1/jobs',token,{method:'POST',body:JSON.stringify(payload)});Alert.alert('Job published','Your job is now visible to workers.');setForm(p=>({...p,title:'',description:'',locationText:'',startsAt:'',endsAt:''}));setSelectedJob(row);setTab('Jobs');await load(token);}catch(e){Alert.alert('Could not publish',e instanceof Error?e.message:'Check all required details');}finally{setBusy(false);}}
- async function openApplicants(job:Job){setSelectedJob(job);setBusy(true);try{const rows=await api<any[]>('/v1/business/jobs/'+job.id+'/applicants',token);setApplicants(rows);setTab('Applicants');}catch(e){Alert.alert('Applicants unavailable',e instanceof Error?e.message:'Try again');}finally{setBusy(false);}}
- async function changeApplication(id:string,status:'shortlisted'|'accepted'|'rejected'){setBusy(true);try{await api('/v1/applications/'+id+'/status',token,{method:'PATCH',body:JSON.stringify({status})});if(selectedJob)await openApplicants(selectedJob);await load(token);Alert.alert('Updated',status==='accepted'?'Worker assigned to this shift.':'Application status updated.');}catch(e){Alert.alert('Could not update',e instanceof Error?e.message:'Try again');}finally{setBusy(false);}}
- async function openShifts(job:Job){setSelectedJob(job);setBusy(true);try{const rows=await api<any[]>('/v1/business/jobs/'+job.id+'/shifts',token);setShifts(rows);setTab('Shifts');}catch(e){Alert.alert('Shifts unavailable',e instanceof Error?e.message:'Try again');}finally{setBusy(false);}}
- async function approveAttendance(id:string){setBusy(true);try{const shift=shifts.find(x=>x.assignment.id===id);const a=shift?.attendance;if(!a?.checkInAt||!a?.checkOutAt)throw new Error('Worker has not submitted both check-in and check-out.');const minutes=Math.max(1,Math.round((new Date(a.checkOutAt).getTime()-new Date(a.checkInAt).getTime())/60000));await api('/v1/business/assignments/'+id+'/approve-attendance',token,{method:'POST',body:JSON.stringify({approvedMinutes:minutes})});await openShifts(selectedJob!);Alert.alert('Attendance approved','Approved shift duration: '+Math.round(minutes/60*10)/10+' hours.');}catch(e){Alert.alert('Could not approve',e instanceof Error?e.message:'Try again');}finally{setBusy(false);}}
- async function reviewWorker(id:string,rating:number){setBusy(true);try{await api('/v1/business/assignments/'+id+'/review',token,{method:'POST',body:JSON.stringify({rating,tags:rating>=4?['Professional']:['Needs improvement'],comment:'Business feedback for this completed shift.'})});await openShifts(selectedJob!);Alert.alert('Review submitted','Your worker rating has been recorded.');}catch(e){Alert.alert('Review failed',e instanceof Error?e.message:'Try again');}finally{setBusy(false);}}
- async function completeJob(){if(!selectedJob)return;setBusy(true);try{await api('/v1/business/jobs/'+selectedJob.id+'/complete',token,{method:'POST',body:JSON.stringify({})});await load(token);Alert.alert('Job completed','All assigned shifts have been approved and the job is now complete.');setTab('Jobs');}catch(e){Alert.alert('Cannot complete job',e instanceof Error?e.message:'Approve every assigned shift first.');}finally{setBusy(false);}}
- async function saveBusiness(){setBusy(true);try{const saved=await api('/v1/business/profile',token,{method:'PUT',body:JSON.stringify(business)});setBusiness(saved);Alert.alert('Saved','Business profile updated.');}catch(e){Alert.alert('Save failed',e instanceof Error?e.message:'Try again');}finally{setBusy(false);}}
- async function cancelJob(job:Job){Alert.alert('Cancel job','Are you sure you want to cancel this listing?', [{text:'Keep job',style:'cancel'},{text:'Cancel job',style:'destructive',onPress:async()=>{try{await api('/v1/business/jobs/'+job.id,token,{method:'PATCH',body:JSON.stringify({status:'cancelled'})});await load(token);}catch(e){Alert.alert('Could not cancel',e instanceof Error?e.message:'Try again');}}}]);}
- const button=(label:string,onPress:()=>void,primary=true)=><Pressable onPress={onPress} disabled={busy} style={[s.button,primary?s.primary:s.secondary,busy&&{opacity:.6}]}><Text style={[s.buttonText,primary?s.white:s.blue]}>{label}</Text></Pressable>;
- const field=(label:string,value:string,onChangeText:(v:string)=>void,placeholder='')=><View style={s.field}><Text style={s.label}>{label}</Text><TextInput value={value} onChangeText={onChangeText} placeholder={placeholder} style={s.input}/></View>;
- const jobCard=(j:Job)=><View key={j.id} style={s.card}><View style={s.row}><Text style={s.pill}>{j.status.toUpperCase()}</Text><Text style={s.pay}>{money(j.hourlyRatePaise)}</Text></View><Text style={s.cardTitle}>{j.title}</Text><Text style={s.muted}>{j.locationText} · {dt(j.startsAt)}</Text><Text style={s.muted}>{j.workersNeeded} worker positions</Text><View style={s.row}>{button('Applicants',()=>openApplicants(j),false)}{button('Attendance',()=>openShifts(j),false)}</View>{j.status==='published'&&button('Cancel listing',()=>cancelJob(j),false)}</View>;
- return <View style={s.screen}><ScrollView contentContainerStyle={s.content}><Text style={s.brand}>QuickGig<Text style={s.dot}>.</Text></Text><Text style={s.eyebrow}>BUSINESS WORKFORCE CONSOLE</Text>
- {tab==='Overview'&&<><Text style={s.title}>Your workforce, on demand.</Text><Text style={s.muted}>Publish shifts, select verified workers and manage attendance.</Text><View style={s.hero}><Text style={s.heroSmall}>WORKFORCE CONTROL CENTRE</Text><Text style={s.heroTitle}>The right people for every shift.</Text>{button('Post a new job +',()=>setTab('Post job'))}</View><View style={s.grid}>{[['Active jobs',dashboard?.active_jobs??0],['Applicants',dashboard?.applicants_pending??0],['Confirmed',dashboard?.confirmed_workers??0],['Completed',dashboard?.completed_jobs??0]].map(([label,value])=><View key={String(label)} style={s.stat}><Text style={s.statValue}>{value}</Text><Text style={s.muted}>{label}</Text></View>)}</View><Text style={s.section}>Recent listings</Text>{jobs.slice(0,4).map(jobCard)}</>}
- {tab==='Jobs'&&<><Text style={s.title}>Your job listings</Text>{button('Refresh',()=>load(token),false)}{jobs.length?jobs.map(jobCard):<View style={s.card}><Text style={s.cardTitle}>No jobs yet</Text><Text style={s.muted}>Create your first shift requirement.</Text></View>}</>}
- {tab==='Post job'&&<><Text style={s.title}>Create a shift</Text><Text style={s.muted}>Share the role, schedule and workplace requirements.</Text><View style={s.card}>{field('Business name',form.businessName,v=>update('businessName',v),'Company / venue name')}{field('Job title',form.title,v=>update('title',v),'Event crew, store assistant...')}{field('Description & requirements',form.description,v=>update('description',v),'Duties, experience and requirements')}{field('Category',form.category,v=>update('category',v),'events / hospitality / cleaning / warehouse / delivery / retail / other')}{field('City',form.city,v=>update('city',v),'Bengaluru')}{field('Venue / address',form.locationText,v=>update('locationText',v),'Area, street, venue')}{field('Shift start (ISO or local date/time)',form.startsAt,v=>update('startsAt',v),'2027-01-10T09:00:00+05:30')}{field('Shift end (ISO or local date/time)',form.endsAt,v=>update('endsAt',v),'2027-01-10T17:00:00+05:30')}{field('Workers required',form.workersNeeded,v=>update('workersNeeded',v),'1')}{field('Worker hourly rate (₹)',form.hourlyRate,v=>update('hourlyRate',v),'150')}{field('Reporting instructions',form.reportingInstructions,v=>update('reportingInstructions',v),'Where to report and whom to contact')}{field('Dress code',form.dressCode,v=>update('dressCode',v),'Uniform / formal / casual')}{field('Venue latitude (for attendance geofence)',form.latitude,v=>update('latitude',v),'12.9716')}{field('Venue longitude',form.longitude,v=>update('longitude',v),'77.5946')}<Pressable onPress={()=>update('mealsProvided',!form.mealsProvided)} style={s.check}><Text>{form.mealsProvided?'☑':'□'} Meals provided</Text></Pressable><Pressable onPress={()=>update('transportProvided',!form.transportProvided)} style={s.check}><Text>{form.transportProvided?'☑':'□'} Transport provided</Text></Pressable>{button('Publish shift',publish)}</View></>}
- {tab==='Applicants'&&<><Text style={s.title}>Applicants</Text><Text style={s.muted}>{selectedJob?.title??'Select a job'} · Review candidate profiles</Text>{applicants.length?applicants.map(row=><View key={row.application.id} style={s.card}><Text style={s.cardTitle}>{row.worker?.fullName??row.profile?.fullName??'Worker'}</Text><Text style={s.muted}>{row.profile?.headline??'Worker profile'} · {row.profile?.experienceYears??0} years experience</Text><Text style={s.muted}>Skills: {(row.profile?.skills??[]).join(', ')||'Not added'}</Text><Text style={s.muted}>Rating: {row.profile?.verificationStatus??'Pending verification'} · Status: {row.application.status}</Text>{row.application.status!=='accepted'&&row.application.status!=='rejected'&&<View style={s.row}>{button('Shortlist',()=>changeApplication(row.application.id,'shortlisted'),false)}{button('Accept & assign',()=>changeApplication(row.application.id,'accepted'))}{button('Reject',()=>changeApplication(row.application.id,'rejected'),false)}</View>}</View>):<View style={s.card}><Text style={s.cardTitle}>No applicants to review</Text><Text style={s.muted}>Choose a job from the listings to see its applicants.</Text>{button('View jobs',()=>setTab('Jobs'),false)}</View>}</>}
- {tab==='Shifts'&&<><Text style={s.title}>Shift attendance</Text><Text style={s.muted}>{selectedJob?.title??'Selected job'}</Text>{shifts.length?shifts.map(row=><View key={row.assignment.id} style={s.card}><Text style={s.cardTitle}>{row.worker?.fullName??row.profile?.fullName??'Assigned worker'}</Text><Text style={s.muted}>Status: {row.assignment.status}</Text><Text style={s.muted}>Check-in: {row.attendance?.checkInAt?dt(row.attendance.checkInAt):'Not recorded'}</Text><Text style={s.muted}>Check-out: {row.attendance?.checkOutAt?dt(row.attendance.checkOutAt):'Not recorded'}</Text><Text style={s.muted}>Evidence: {row.attendance?.checkInPhotoKey?'Arrival photo uploaded':'No arrival photo'} · {row.attendance?.checkOutPhotoKey?'Departure photo uploaded':'No departure photo'}</Text>{row.attendance?.checkInAt&&row.attendance?.checkOutAt&&!row.attendance?.approvedAt&&button('Approve attendance',()=>approveAttendance(row.assignment.id))}{row.attendance?.approvedAt&&<><Text style={s.success}>Approved · {row.attendance.approvedMinutes} minutes</Text><View style={s.row}>{[1,2,3,4,5].map(rating=>button(rating+'★',()=>reviewWorker(row.assignment.id,rating),false))}</View></>}</View>):<View style={s.card}><Text style={s.cardTitle}>No assigned workers</Text><Text style={s.muted}>Accept applicants first. Their assigned shifts will appear here.</Text></View>}{shifts.length>0&&button('Mark job completed',completeJob,false)}</>}
- {tab==='Records'&&<><Text style={s.title}>Verified workforce records</Text><Text style={s.muted}>Completed shifts and approved attendance for your business. This is an operational record, not a payment or payroll system.</Text><View style={s.grid}><View style={s.stat}><Text style={s.statValue}>{workRecords.verifiedCompleted??0}</Text><Text style={s.muted}>Verified shifts</Text></View><View style={s.stat}><Text style={s.statValue}>{Math.round((workRecords.totalApprovedMinutes??0)/60*10)/10}</Text><Text style={s.muted}>Approved hours</Text></View><View style={s.stat}><Text style={s.statValue}>{workRecords.totalCompleted??0}</Text><Text style={s.muted}>Completed assignments</Text></View></View>{(workRecords.records??[]).length?(workRecords.records as any[]).map((r:any)=><View key={r.assignment.id} style={s.card}><Text style={s.cardTitle}>{r.worker?.fullName??r.profile?.fullName??'Worker'} · {r.job.title}</Text><Text style={s.muted}>{r.job.city} · {r.job.locationText}</Text><Text style={s.muted}>{dt(r.job.startsAt)} – {dt(r.job.endsAt)}</Text><Text style={s.success}>Attendance approved · {Math.round((r.attendance?.approvedMinutes??0)/60*10)/10} verified hours</Text>{r.review&&<Text style={s.muted}>Your review: {'★'.repeat(r.review.rating)} · {r.review.comment||r.review.tags?.join(', ')}</Text>}</View>):<View style={s.card}><Text style={s.cardTitle}>No verified work records yet</Text><Text style={s.muted}>After a worker completes a shift and your team approves attendance, the record will be listed here.</Text></View>}</>}
- {tab==='Business'&&<><Text style={s.title}>Business profile</Text>{!token?<View style={s.card}><Text style={s.cardTitle}>Sign in to manage your business</Text>{field('Phone number',phone,setPhone,'+91XXXXXXXXXX')}{otpSent&&field('6-digit OTP',otp,setOtp,'000000')}{button(otpSent?'Verify & sign in':'Send OTP',auth)}</View>:<View style={s.card}>{field('Business name',business.name??'',v=>setBusiness({...business,name:v}),'Registered business name')}{field('Description',business.description??'',v=>setBusiness({...business,description:v}),'About the company')}{field('City',business.city??'Bengaluru',v=>setBusiness({...business,city:v}),'Bengaluru')}{field('Phone',business.phone??'',v=>setBusiness({...business,phone:v}),'+91...')}{field('Email',business.email??'',v=>setBusiness({...business,email:v}),'contact@company.in')}{field('Address',business.address??'',v=>setBusiness({...business,address:v}),'Registered / operating address')}{field('Business category',business.category??'',v=>setBusiness({...business,category:v}),'Hospitality, Events...')}{field('Website',business.website??'',v=>setBusiness({...business,website:v}),'https://')}{button('Save business profile',saveBusiness)}{button('Sign out',signOut,false)}</View>}</>}
- </ScrollView><View style={s.nav}>{(['Overview','Jobs','Post job','Applicants','Shifts','Records','Business'] as Tab[]).map(t=><Pressable key={t} onPress={()=>setTab(t)} style={s.navItem}><Text style={[s.navText,tab===t&&s.navActive]}>{t==='Overview'?'⌂':t==='Jobs'?'▤':t==='Post job'?'+':t==='Applicants'?'◎':t==='Shifts'?'◷':t==='Records'?'▣':'◉'}{"\n"}{t}</Text></Pressable>)}</View>{busy&&<View style={s.loading}><ActivityIndicator color="#FFFFFF"/></View>}</View>;
+import OverviewScreen   from '../screens/OverviewScreen';
+import JobsScreen       from '../screens/JobsScreen';
+import PostJobScreen    from '../screens/PostJobScreen';
+import ApplicantsScreen from '../screens/ApplicantsScreen';
+import ShiftsScreen     from '../screens/ShiftsScreen';
+import RecordsScreen    from '../screens/RecordsScreen';
+import BusinessScreen   from '../screens/BusinessScreen';
+
+// ─── tab definition ───────────────────────────────────────────────────────────
+
+type TabId = 'overview' | 'jobs' | 'post' | 'applicants' | 'shifts' | 'records' | 'business';
+
+const TABS: { id: TabId; label: string; glyph: string }[] = [
+  { id: 'overview',   label: 'Overview',   glyph: '⌂' },
+  { id: 'jobs',       label: 'Jobs',       glyph: '▤' },
+  { id: 'post',       label: 'Post Job',   glyph: '+' },
+  { id: 'applicants', label: 'Applicants', glyph: '◎' },
+  { id: 'shifts',     label: 'Shifts',     glyph: '◷' },
+  { id: 'records',    label: 'Records',    glyph: '▣' },
+  { id: 'business',   label: 'Business',   glyph: '◉' },
+];
+
+// ─── root component ───────────────────────────────────────────────────────────
+
+export default function BusinessApp() {
+  const { token, ready, signIn, signOut } = useSession();
+  const [tab, setTab]           = useState<TabId>('overview');
+  const [jobs, setJobs]         = useState<Job[]>([]);
+  const [dashboard, setDashboard] = useState<DashboardData | null>(null);
+  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [globalBusy, setGlobalBusy]   = useState(false);
+  const [recordsTrigger, setRecordsTrigger] = useState(0);
+
+  // ── data loading ────────────────────────────────────────────────────────────
+  const loadAll = useCallback(async (t: string) => {
+    if (!t) return;
+    try {
+      const [j, d] = await Promise.all([
+        api<Job[]>('/v1/business/jobs', t),
+        api<DashboardData>('/v1/business/dashboard', t),
+      ]);
+      setJobs(j);
+      setDashboard(d);
+    } catch (e) {
+      Alert.alert(
+        'QuickGig',
+        e instanceof Error ? e.message : 'Could not load business data',
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (ready && token) loadAll(token);
+  }, [ready, token, loadAll]);
+
+  // Reload when switching to tabs that need fresh data
+  useEffect(() => {
+    if (!token) return;
+    if (tab === 'overview' || tab === 'jobs') loadAll(token);
+    if (tab === 'records') setRecordsTrigger(n => n + 1);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  // ── navigation helpers ──────────────────────────────────────────────────────
+  function openApplicants(job: Job) {
+    setSelectedJob(job);
+    setTab('applicants');
+  }
+
+  function openShifts(job: Job) {
+    setSelectedJob(job);
+    setTab('shifts');
+  }
+
+  async function handleJobPosted(job: Job) {
+    setSelectedJob(job);
+    setTab('jobs');
+    await loadAll(token);
+  }
+
+  async function handleJobCompleted() {
+    setTab('jobs');
+    await loadAll(token);
+  }
+
+  async function handleSignIn(t: string) {
+    setGlobalBusy(true);
+    try {
+      await signIn(t);
+      await loadAll(t);
+      setTab('overview');
+    } finally {
+      setGlobalBusy(false);
+    }
+  }
+
+  async function handleSignOut() {
+    await signOut();
+    setJobs([]);
+    setDashboard(null);
+    setSelectedJob(null);
+    setTab('overview');
+  }
+
+  // ── loading gate ────────────────────────────────────────────────────────────
+  if (!ready) {
+    return (
+      <View style={[s.screen, { alignItems: 'center', justifyContent: 'center' }]}>
+        <ActivityIndicator color={colors.accent} size="large" />
+      </View>
+    );
+  }
+
+  // ── render ──────────────────────────────────────────────────────────────────
+  return (
+    <SafeAreaView style={s.screen}>
+      {/* active screen */}
+      <View style={{ flex: 1 }}>
+        {tab === 'overview' && (
+          <OverviewScreen
+            token={token}
+            dashboard={dashboard}
+            jobs={jobs}
+            loading={globalBusy}
+            onPostJob={() => setTab('post')}
+            onViewJobs={() => setTab('jobs')}
+            onViewApplicants={openApplicants}
+            onViewShifts={openShifts}
+          />
+        )}
+        {tab === 'jobs' && (
+          <JobsScreen
+            token={token}
+            jobs={jobs}
+            loading={globalBusy}
+            onRefresh={() => loadAll(token)}
+            onApplicants={openApplicants}
+            onShifts={openShifts}
+            onPostJob={() => setTab('post')}
+          />
+        )}
+        {tab === 'post' && (
+          <PostJobScreen
+            token={token}
+            onJobPosted={handleJobPosted}
+            onSignInRequired={() => setTab('business')}
+          />
+        )}
+        {tab === 'applicants' && (
+          <ApplicantsScreen
+            token={token}
+            selectedJob={selectedJob}
+            onSelectJob={() => setTab('jobs')}
+          />
+        )}
+        {tab === 'shifts' && (
+          <ShiftsScreen
+            token={token}
+            selectedJob={selectedJob}
+            onSelectJob={() => setTab('jobs')}
+            onJobCompleted={handleJobCompleted}
+          />
+        )}
+        {tab === 'records' && (
+          <RecordsScreen
+            token={token}
+            refreshTrigger={recordsTrigger}
+          />
+        )}
+        {tab === 'business' && (
+          <BusinessScreen
+            token={token}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+          />
+        )}
+      </View>
+
+      {/* bottom nav */}
+      <View style={s.navBar}>
+        {TABS.map(t => {
+          const active = tab === t.id;
+          return (
+            <Pressable
+              key={t.id}
+              onPress={() => setTab(t.id)}
+              style={s.navItem}
+            >
+              <Text style={[s.navGlyph, active && s.navGlyphActive]}>{t.glyph}</Text>
+              <Text style={[s.navLabel, active && s.navLabelActive]}>{t.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </SafeAreaView>
+  );
 }
-const s=StyleSheet.create({screen:{flex:1,backgroundColor:'#F3F5FB'},content:{padding:19,paddingTop:54,paddingBottom:30},brand:{fontSize:29,fontWeight:'900',color:'#1C3269'},dot:{color:'#527BFA'},eyebrow:{fontSize:10,fontWeight:'900',letterSpacing:1.5,color:'#3158C8',marginTop:5},title:{fontSize:28,lineHeight:35,fontWeight:'900',color:'#1A2B4C',marginTop:18},muted:{fontSize:13,lineHeight:20,color:'#6C7891',marginTop:7},hero:{backgroundColor:'#1D3267',borderRadius:22,padding:20,marginTop:20},heroSmall:{fontSize:10,fontWeight:'900',letterSpacing:1.4,color:'#B9C9FF'},heroTitle:{fontSize:23,lineHeight:29,fontWeight:'900',color:'#FFFFFF',marginTop:10},grid:{flexDirection:'row',flexWrap:'wrap',gap:8,marginTop:12},stat:{width:'48%',backgroundColor:'#FFFFFF',padding:13,borderRadius:14,borderWidth:1,borderColor:'#E2E8F2'},statValue:{fontSize:23,fontWeight:'900',color:'#3158C8'},section:{fontSize:17,fontWeight:'900',color:'#1A2B4C',marginTop:18,marginBottom:8},card:{backgroundColor:'#FFFFFF',borderRadius:16,padding:15,marginTop:12,borderWidth:1,borderColor:'#E2E8F2'},cardTitle:{fontSize:16,fontWeight:'900',color:'#20365D',marginTop:7},pay:{fontSize:14,fontWeight:'900',color:'#3158C8'},pill:{fontSize:10,fontWeight:'900',color:'#3158C8',backgroundColor:'#E9EEFF',padding:7,borderRadius:7,overflow:'hidden'},row:{flexDirection:'row',gap:6,alignItems:'center',flexWrap:'wrap'},button:{padding:12,borderRadius:10,alignItems:'center',marginTop:12,flex:1},primary:{backgroundColor:'#3158C8'},secondary:{backgroundColor:'#E9EEFF'},buttonText:{fontWeight:'900',fontSize:12},white:{color:'#FFFFFF'},blue:{color:'#3158C8'},field:{marginTop:8},label:{fontSize:10,fontWeight:'900',color:'#526582',marginTop:10,marginBottom:6},input:{backgroundColor:'#F8F9FC',borderWidth:1,borderColor:'#E0E6F0',borderRadius:10,padding:12,color:'#1A2B4C'},check:{paddingVertical:10},success:{color:'#087E70',fontWeight:'800',marginTop:12},nav:{height:66,backgroundColor:'#FFFFFF',borderTopWidth:1,borderTopColor:'#E2E8F1',flexDirection:'row',justifyContent:'space-around',alignItems:'center'},navItem:{flex:1,alignItems:'center'},navText:{textAlign:'center',fontSize:8,color:'#8290A7',lineHeight:15,fontWeight:'700'},navActive:{color:'#3158C8'},loading:{position:'absolute',top:0,left:0,right:0,bottom:0,backgroundColor:'#102F3666',alignItems:'center',justifyContent:'center'}});
