@@ -20,10 +20,12 @@ Base URL: `/api`; versioned API: `/api/v1`. Authenticated routes use `Authorizat
 - `POST /v1/assignments/:id/attendance-photo` — authenticated R2 upload; JPG/PNG/WebP, maximum 5 MB.
 - `POST /v1/assignments/:id/check-in` and `POST /v1/assignments/:id/check-out` — GPS coordinates, accuracy and uploaded photo key; server checks geofence.
 - `GET /v1/me/reviews` — rating, completed shifts and tier progress.
+- `GET /v1/me/work-history` — completed shifts with business-approved attendance, verified hours and review history.
 - `GET /v1/me/notifications`, `PATCH /v1/me/notifications/:id/read`
 
 ## Business
 - `GET/PUT /v1/business/profile`
+- `GET /v1/business/work-records` — business-scoped completed assignments with approved attendance and verified hours (no payroll or payment data).
 - `GET /v1/business/dashboard`
 - `GET /v1/business/jobs`
 - `POST /v1/jobs` — create a shift with schedule, headcount, venue coordinates, reporting instructions, dress code, meals and transport.
@@ -51,4 +53,4 @@ Base URL: `/api`; versioned API: `/api/v1`. Authenticated routes use `Authorizat
 6. Set `EXPO_PUBLIC_API_URL` on both mobile apps to a reachable API URL.
 
 ## Payment scope intentionally deferred
-No payment collection, Razorpay integration, financial ledger, worker wallet, payout or withdrawal endpoints are included in this delivery. Hourly rate remains job information only.
+No payment collection, Razorpay integration, financial ledger, worker wallet, payout or withdrawal endpoints are included in this delivery. Hourly rate remains job information only. The current replacement for a payment module is **Verified Work Records**: completed shifts, approved attendance, verified hours, worker reputation and business-side workforce records. It does not calculate wages, create payable balances, accept money, or mark payments as settled.
