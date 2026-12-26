@@ -130,7 +130,7 @@ export const workforceRoutes = new Hono<Env>()
   .post('/assignments/:id/check-in',async c=>{
     const u=c.get('authUser') as AuthUser;if(u.role!=='worker')return fail(c,'FORBIDDEN','Worker account required',403);
     const p=point.safeParse(await c.req.json().catch(()=>null));if(!p.success)return fail(c,'VALIDATION_ERROR','GPS, accuracy and uploaded arrival photo are required');
-    if(!p.data.photoKey.startsWith('attendance/'+u.id+'/'))return fail(c,'INVALID_EVIDENCE','Photo does not belong to this worker');
+    if(!p.data.photoKey.startsWith('attendance/'+u.id+'/'+c.req.param('id')+'/'))return fail(c,'INVALID_EVIDENCE','Photo does not belong to this worker or assigned shift');
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
     const {db,client}=createDb(database(c)!);try{
       const [row]=await db.execute(sql`SELECT sa.id AS assignment_id, j.id AS job_id, j.starts_at, j.ends_at, j.attendance_radius_meters,
@@ -158,6 +158,9 @@ export const workforceRoutes = new Hono<Env>()
       const [row]=await db.select({attendance:shiftAttendance,assignment:shiftAssignments}).from(shiftAttendance).innerJoin(shiftAssignments,eq(shiftAttendance.assignmentId,shiftAssignments.id)).where(and(eq(shiftAssignments.id,c.req.param('id')),eq(shiftAssignments.workerUserId,u.id))).limit(1);
       if(!row||!row.attendance.checkInAt)return fail(c,'CHECK_IN_REQUIRED','Check in before checking out',409);
       if(row.attendance.checkOutAt)return fail(c,'ALREADY_CHECKED_OUT','Check-out already recorded',409);
+      if(p.data.accuracyM>100)return fail(c,'GPS_ACCURACY_LOW','Improve GPS accuracy and try again',422);
+      const geo=await db.execute(sql`SELECT ST_DWithin(j.location,ST_SetSRID(ST_MakePoint(${p.data.longitude},${p.data.latitude}),4326)::geography,j.attendance_radius_meters) AS inside FROM shift_assignments sa JOIN jobs j ON j.id=sa.job_id WHERE sa.id=${c.req.param('id')} LIMIT 1`);
+      if(!(geo[0] as any)?.inside)return fail(c,'OUTSIDE_GEOFENCE','Check-out must be recorded at the assigned venue',422);
       const [updated]=await db.update(shiftAttendance).set({checkOutAt:new Date(),checkOutLat:p.data.latitude,checkOutLng:p.data.longitude,checkOutAccuracyM:p.data.accuracyM,checkOutPhotoKey:p.data.photoKey,updatedAt:new Date()}).where(eq(shiftAttendance.id,row.attendance.id)).returning();
       await db.update(shiftAssignments).set({status:'completed'}).where(eq(shiftAssignments.id,c.req.param('id')));
       await db.insert(auditLogs).values({actorUserId:u.id,action:'attendance.check_out',entityType:'shift_assignment',entityId:c.req.param('id'),metadata:{accuracyM:p.data.accuracyM}});
