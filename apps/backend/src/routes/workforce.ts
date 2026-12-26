@@ -65,6 +65,23 @@ export const workforceRoutes = new Hono<Env>()
   })
 
   // Business dashboard and detailed applicant profiles.
+  .get('/business/work-records',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='business')return fail(c,'FORBIDDEN','Business account required',403);
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{
+      const rows=await db.select({assignment:shiftAssignments,job:jobs,worker:users,profile:workerProfiles,attendance:shiftAttendance,review:workerReviews})
+        .from(shiftAssignments).innerJoin(jobs,eq(shiftAssignments.jobId,jobs.id))
+        .innerJoin(businesses,eq(jobs.businessId,businesses.id))
+        .innerJoin(users,eq(shiftAssignments.workerUserId,users.id))
+        .leftJoin(workerProfiles,eq(workerProfiles.userId,users.id))
+        .leftJoin(shiftAttendance,eq(shiftAttendance.assignmentId,shiftAssignments.id))
+        .leftJoin(workerReviews,eq(workerReviews.assignmentId,shiftAssignments.id))
+        .where(and(eq(businesses.ownerUserId,u.id),eq(shiftAssignments.status,'completed')))
+        .orderBy(desc(jobs.startsAt)).limit(500);
+      const approved=rows.filter(r=>r.attendance?.approvedAt);
+      return c.json({data:{records:approved,totalCompleted:rows.length,verifiedCompleted:approved.length,totalApprovedMinutes:approved.reduce((n,r)=>n+(r.attendance?.approvedMinutes??0),0)}});
+    }finally{await client.end();}
+  })
   .get('/business/dashboard',async c=>{
     const u=c.get('authUser') as AuthUser;if(u.role!=='business')return fail(c,'FORBIDDEN','Business account required',403);
     if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
@@ -194,6 +211,20 @@ export const workforceRoutes = new Hono<Env>()
       if(!review)return fail(c,'ALREADY_REVIEWED','This shift has already been reviewed',409);
       await db.insert(auditLogs).values({actorUserId:u.id,action:'worker.review',entityType:'shift_assignment',entityId:row.assignment.id});
       return c.json({data:review},201);
+    }finally{await client.end();}
+  })
+  .get('/me/work-history',async c=>{
+    const u=c.get('authUser') as AuthUser;if(u.role!=='worker')return fail(c,'FORBIDDEN','Worker account required',403);
+    if(!database(c))return fail(c,'DATABASE_NOT_CONFIGURED','Database is not configured',503);
+    const {db,client}=createDb(database(c)!);try{
+      const rows=await db.select({assignment:shiftAssignments,job:jobs,attendance:shiftAttendance,review:workerReviews})
+        .from(shiftAssignments).innerJoin(jobs,eq(shiftAssignments.jobId,jobs.id))
+        .leftJoin(shiftAttendance,eq(shiftAttendance.assignmentId,shiftAssignments.id))
+        .leftJoin(workerReviews,eq(workerReviews.assignmentId,shiftAssignments.id))
+        .where(and(eq(shiftAssignments.workerUserId,u.id),eq(shiftAssignments.status,'completed')))
+        .orderBy(desc(jobs.startsAt)).limit(250);
+      const approved=rows.filter(r=>r.attendance?.approvedAt);
+      return c.json({data:{records:approved,totalCompleted:rows.length,verifiedCompleted:approved.length,totalApprovedMinutes:approved.reduce((n,r)=>n+(r.attendance?.approvedMinutes??0),0)}});
     }finally{await client.end();}
   })
   .get('/me/reviews',async c=>{
