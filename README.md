@@ -1,30 +1,40 @@
 # QuickGig
-An on-demand workforce marketplace for Bengaluru, with separate Worker and Business mobile apps and a versioned API.
+
+Bengaluru-first on-demand workforce marketplace with separate Worker and Business mobile apps and a Hono API.
 
 ## Workspace
-- apps/worker-mobile — worker discovery, OTP sign-in, applications and profile entry points.
-- apps/business-mobile — business dashboard, job publishing, listings and account access.
-- apps/backend — Hono API on Cloudflare Workers, PostgreSQL via Hyperdrive, Drizzle ORM.
-- packages/shared — shared domain schemas and defaults.
-- docs/ — architecture, development and API references.
+- `apps/worker-mobile` — OTP sign-in, job discovery, multi-area/date/category filters, agreement acceptance, applications, profile, service areas, availability, assigned shifts, GPS/photo check-in/out, reviews, tier progress and notifications.
+- `apps/business-mobile` — OTP sign-in, dashboard, job publishing/edit/cancellation, applicant review and assignment, business profile, attendance approval, worker reviews and job completion.
+- `apps/backend` — Hono API on Cloudflare Workers, PostgreSQL via Hyperdrive, Drizzle ORM, PostGIS geofence checks and private R2 evidence uploads.
+- `packages/shared` — shared domain schemas and defaults.
+- `docs/` — product scope, API, architecture, setup and GitHub reference research.
+
+## Implemented non-payment workflows
+- Phone OTP authentication and role-scoped API access.
+- Worker and business profiles, worker service areas and availability.
+- Job creation, public discovery filters, agreement acceptance and applications.
+- Business applicant review; accepting an applicant atomically creates a shift assignment and enforces job headcount.
+- Assignment schedule, geofence-based arrival/departure with GPS accuracy and photo evidence.
+- Business attendance approval, ratings, completed job workflow, in-app notifications, audit logs and moderation/verification APIs.
+- Worker reputation/tier progress based on completed shifts and ratings.
+
+## Payment scope
+Payment is intentionally deferred: no checkout, Razorpay, wallet, financial ledger, withdrawal or payout workflow is included. Hourly rates are displayed as job information only.
 
 ## Local setup
-Requirements: Node.js 22+, pnpm 10+, PostgreSQL with PostGIS.
-1. Install dependencies: pnpm install
-2. Create a local database named quickgig and apply apps/backend/drizzle/0001_initial.sql.
-3. Configure a Cloudflare Hyperdrive binding named HYPERDRIVE for local Worker development.
-4. Copy apps/backend/.env.example to your local secret manager / Wrangler vars. Never commit real secrets.
-5. Configure JWT_SECRET, OTP_HMAC_SECRET, SMS_PROVIDER_URL and SMS_PROVIDER_TOKEN. OTP is disabled until a real SMS provider is configured.
-6. Start the API: pnpm dev:api
-7. Start a mobile client: pnpm --filter @quickgig/worker-mobile start or pnpm --filter @quickgig/business-mobile start. Set EXPO_PUBLIC_API_URL to the reachable API URL (use your computer's LAN IP on a physical phone, not localhost).
+Requirements: Node.js 22.13+, pnpm 10+, PostgreSQL with PostGIS, and a Cloudflare account for Hyperdrive/R2 integration.
 
-## API
-See docs/API.md. API base path is /api; versioned routes live under /api/v1.
+1. Install dependencies: `pnpm install`.
+2. Create a database and apply migrations in order:
+   - `apps/backend/drizzle/0001_initial.sql`
+   - `apps/backend/drizzle/0002_non_payment_product.sql`
+3. Configure Hyperdrive binding `HYPERDRIVE` for PostgreSQL.
+4. Create an R2 bucket named `quickgig-media`; Wrangler binds it as `MEDIA_BUCKET`.
+5. Configure Worker secrets `JWT_SECRET`, `OTP_HMAC_SECRET`, `SMS_PROVIDER_TOKEN`, and variable `SMS_PROVIDER_URL`. The SMS adapter expects JSON `{to,message}` and bearer auth. OTP fails closed until configured.
+6. Start the API: `pnpm dev:api`.
+7. Start either mobile app with its workspace start script. Set `EXPO_PUBLIC_API_URL` to the API's reachable URL; use your computer's LAN IP for a physical device rather than `localhost`.
 
-## Important release status
-This repository contains the application foundation and initial marketplace workflows. Payment capture/payouts, shift attendance/geofencing, push delivery, KYC verification, production observability, full profile editing UI and app-store release hardening are not yet complete. Do not use for production hiring or payments until those controls and integrations are implemented and tested.
+## Verification and release status
+The feature branch contains implementation code and migrations, but it has **not yet been installed, typechecked, integration-tested or run on physical Android/iOS devices in this environment**. External Hyperdrive, R2 bucket, SMS credentials, platform-admin seed account, privacy/legal review and native development builds are required before a production release. Background location is deliberately not enabled; attendance requests location only during explicit shift check-in/out.
 
-
-## Product reference
-- Full supplied prototype scope: [docs/PRODUCT_SCOPE.md](docs/PRODUCT_SCOPE.md)
-- Open-source architecture research and adoption decisions: [docs/REFERENCE_RESEARCH.md](docs/REFERENCE_RESEARCH.md)
+See [API reference](docs/API.md), [development setup](docs/DEVELOPMENT.md), [product scope](docs/PRODUCT_SCOPE.md) and [reference research](docs/REFERENCE_RESEARCH.md).
