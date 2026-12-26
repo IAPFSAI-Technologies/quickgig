@@ -3,12 +3,33 @@ import { jobCategorySchema, MIN_CUSTOMER_HOURLY_RATE_PAISE } from '@quickgig/sha
 
 // Coordinates arrive from mobile clients sometimes as numbers, sometimes as
 // numeric strings, and blank strings when the venue was left unset. A blank
-// string coerces to 0 with z.coerce.number(), which would silently publish a
-// job at 0/0, so blanks are normalized to undefined and rejected as missing.
+// string coerces to 0 with z.coerce.number(), and any non-numeric JSON value
+// (null, booleans, arrays) coerces to 0/1 via Number(), either of which would
+// silently publish or relocate a job to a bogus 0/0 venue. So only numbers and
+// strings survive the preprocessor: blanks normalize to undefined (missing) and
+// every other type fails validation with JOB_COORDINATES_REQUIRED.
 const coordinate = (min: number, max: number) =>
   z.preprocess(
-    v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    v => {
+      if (typeof v === 'number') return v;
+      if (typeof v === 'string') return v.trim() === '' ? undefined : v;
+      return undefined;
+    },
     z.coerce.number().finite().min(min).max(max),
+  );
+
+// PATCH variant: absent means "leave unchanged", but a present value that is
+// not a number or numeric string fails validation instead of coercing to 0/1
+// and rewriting a valid venue's geofence.
+export const optionalCoordinate = (min: number, max: number) =>
+  z.preprocess(
+    v => {
+      if (v === undefined) return undefined;
+      if (typeof v === 'number') return v;
+      if (typeof v === 'string') return v.trim() === '' ? undefined : v;
+      return Number.NaN;
+    },
+    z.coerce.number().finite().min(min).max(max).optional(),
   );
 
 export const jobInput = z.object({

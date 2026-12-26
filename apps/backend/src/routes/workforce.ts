@@ -7,16 +7,12 @@ import { applications, auditLogs, businesses, jobs, jobAgreementAcceptances, mod
 import { requireAuth, type AuthUser } from '../middleware/auth';
 import { attendanceDecision, attendanceStatusFor } from '../lib/geofence';
 import { computeTier } from '../lib/tier';
+import { optionalCoordinate } from '../lib/job-input';
 import type { Env } from '../index';
 
 const fail = (c: any, code: string, message: string, status = 400) => c.json({ error: { code, message } }, status as any);
 const database = (c: any) => c.env.HYPERDRIVE?.connectionString;
 const point = z.object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), accuracyM: z.number().min(0).max(1000), photoKey: z.string().min(8).max(500) });
-const optionalCoordinate = (min: number, max: number) =>
-  z.preprocess(
-    v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-    z.coerce.number().finite().min(min).max(max).optional(),
-  );
 
 export const workforceRoutes = new Hono<Env>()
   .use('*', requireAuth)

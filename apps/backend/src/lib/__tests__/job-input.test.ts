@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { jobInput, describeJobInputIssues } from '../job-input';
+import { z } from 'zod';
+import { jobInput, describeJobInputIssues, optionalCoordinate } from '../job-input';
 import { MIN_CUSTOMER_HOURLY_RATE_PAISE } from '@quickgig/shared';
 
 const base = {
@@ -47,6 +48,17 @@ describe('jobInput', () => {
     if (!result.success) expect(result.failure.code).toBe('JOB_COORDINATES_REQUIRED');
   });
 
+  it.each([
+    ['null', null],
+    ['boolean', true],
+    ['array', []],
+    ['object', {}],
+  ] as const)('rejects a %s latitude instead of coercing it to 0/1', (_label, value) => {
+    const result = attempt({ ...base, latitude: value });
+    expect(result.success).toBe(false);
+    if (!result.success) expect(result.failure.code).toBe('JOB_COORDINATES_REQUIRED');
+  });
+
   it('coerces numeric coordinate strings', () => {
     const result = attempt({ ...base, latitude: '12.9784', longitude: '77.6408' });
     expect(result.success).toBe(true);
@@ -67,5 +79,35 @@ describe('jobInput', () => {
     const result = attempt({ ...base, endsAt: '2026-03-01T08:00:00+05:30' });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.failure.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('optionalCoordinate (PATCH venue fields)', () => {
+  const schema = z.object({ latitude: optionalCoordinate(-90, 90) });
+
+  it('treats an absent field and a blank string as unchanged', () => {
+    expect(schema.safeParse({}).success).toBe(true);
+    expect(schema.safeParse({ latitude: '' }).success).toBe(true);
+    expect(schema.safeParse({ latitude: '' }).data?.latitude).toBeUndefined();
+  });
+
+  it('accepts numbers and coerces numeric strings', () => {
+    expect(schema.safeParse({ latitude: 12.97 }).data?.latitude).toBe(12.97);
+    expect(schema.safeParse({ latitude: '12.97' }).data?.latitude).toBe(12.97);
+  });
+
+  it.each([
+    ['null', null],
+    ['boolean', true],
+    ['array', []],
+    ['object', {}],
+  ] as const)('rejects a %s latitude instead of coercing it to 0/1', (_label, value) => {
+    const parsed = schema.safeParse({ latitude: value });
+    expect(parsed.success).toBe(false);
+  });
+
+  it('rejects out-of-range and non-numeric strings', () => {
+    expect(schema.safeParse({ latitude: 999 }).success).toBe(false);
+    expect(schema.safeParse({ latitude: 'not-a-number' }).success).toBe(false);
   });
 });
