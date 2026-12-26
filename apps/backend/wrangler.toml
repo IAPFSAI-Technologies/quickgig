@@ -5,10 +5,14 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 APP_ENV = "development"
+ALLOWED_ORIGINS = "http://localhost:8081,http://localhost:19006"
 
-# Configure a real PostgreSQL database and Hyperdrive binding before deployment.
+# Set production variables separately with Wrangler secrets/vars.
+# Never commit production credentials.
+#
+# Configure a real PostgreSQL database and Hyperdrive binding before deployment:
 # [[hyperdrive]]
 # binding = "HYPERDRIVE"
 # id = "REPLACE_WITH_HYPERDRIVE_ID"
-
+#
 # Configure R2, Queues and Durable Objects only when their modules are implemented.
