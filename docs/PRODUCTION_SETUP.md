@@ -18,11 +18,17 @@ CREATE EXTENSION IF NOT EXISTS postgis;
 
 ### Run migrations in order
 ```sh
-psql $DATABASE_URL -f apps/backend/drizzle/0001_init.sql
-psql $DATABASE_URL -f apps/backend/drizzle/0002_worker_availability.sql
-psql $DATABASE_URL -f apps/backend/drizzle/0003_moderation_audit.sql
+psql $DATABASE_URL -f apps/backend/drizzle/0001_initial.sql
+psql $DATABASE_URL -f apps/backend/drizzle/0002_non_payment_product.sql
+psql $DATABASE_URL -f apps/backend/drizzle/0003_fix_rate_floor.sql
 psql $DATABASE_URL -f apps/backend/drizzle/0004_push_tokens.sql
 ```
+
+Migration contents:
+- `0001_initial.sql` — users, otp_challenges, worker_profiles, businesses, jobs, applications
+- `0002_non_payment_product.sql` — worker_service_areas, job_agreement_acceptances, shift_assignments, shift_attendance, worker_reviews, notifications, audit_logs, moderation_cases, worker_availability; PostGIS location column on jobs
+- `0003_fix_rate_floor.sql` — raises DB-level rate floor CHECK from 5000 to 11000 paise
+- `0004_push_tokens.sql` — push_tokens table for Expo push notification delivery
 
 ## 2. Cloudflare Hyperdrive
 
@@ -70,11 +76,31 @@ pnpm --filter @quickgig/backend deploy
 
 ## 7. EAS Build
 
+### One-time setup
+```sh
+# Install EAS CLI
+npm install -g eas-cli
+eas login   # expo.dev account required
+
+# Initialize EAS project (run from repo root)
+eas init
+# This prints your projectId — copy it.
+
+# Set EAS environment variables for push notifications
+eas env:create --name EXPO_PUBLIC_EAS_PROJECT_ID --value YOUR_PROJECT_ID --environment production
+eas env:create --name EXPO_PUBLIC_API_URL --value https://quickgig-api.YOUR_SUBDOMAIN.workers.dev/api --environment production
+
+# Update app.json updates.url with your projectId
+# Replace REPLACE_WITH_EAS_PROJECT_ID in both apps/worker-mobile/app.json
+# and apps/business-mobile/app.json with the projectId from above.
+```
+
+### Build commands
 ```sh
 # Android
 eas build --platform android --profile production
 
-# iOS
+# iOS (requires Apple Developer account — $99/yr)
 eas build --platform ios --profile production
 ```
 

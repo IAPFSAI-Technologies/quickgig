@@ -159,6 +159,8 @@ export const workforceRoutes = new Hono<Env>()
     if(!attendance)return fail(c,'ALREADY_CHECKED_IN','Check-in already exists',409);
     await db.update(shiftAssignments).set({status:'in_progress'}).where(eq(shiftAssignments.id,row.assignment_id));await db.update(jobs).set({status:'in_progress'}).where(eq(jobs.id,row.job_id));
     await db.insert(auditLogs).values({actorUserId:u.id,action:'attendance.check_in',entityType:'shift_assignment',entityId:row.assignment_id,metadata:{accuracyM:p.data.accuracyM}});
+    // Notify business owner that worker has checked in (fire-and-forget).
+    void (async()=>{try{const bizRows=await db.select({token:pushTokens.token}).from(pushTokens).innerJoin(shiftAssignments,eq(shiftAssignments.id,row.assignment_id)).innerJoin(jobs,eq(jobs.id,shiftAssignments.jobId)).innerJoin(businesses,eq(businesses.id,jobs.businessId)).where(eq(pushTokens.userId,businesses.ownerUserId));if(bizRows.length)await sendPushNotification(bizRows.map(r=>r.token),'Worker checked in','A worker has arrived at the venue.',{assignmentId:row.assignment_id},c.env.EXPO_ACCESS_TOKEN);}catch{}})();
     return c.json({data:attendance},201);
   })
   .post('/assignments/:id/check-out',async c=>{
@@ -176,6 +178,8 @@ export const workforceRoutes = new Hono<Env>()
     const [updated]=await db.update(shiftAttendance).set({checkOutAt:new Date(),checkOutLat:p.data.latitude,checkOutLng:p.data.longitude,checkOutAccuracyM:p.data.accuracyM,checkOutPhotoKey:p.data.photoKey,updatedAt:new Date()}).where(eq(shiftAttendance.id,row.attendance.id)).returning();
     await db.update(shiftAssignments).set({status:'completed'}).where(eq(shiftAssignments.id,c.req.param('id')));
     await db.insert(auditLogs).values({actorUserId:u.id,action:'attendance.check_out',entityType:'shift_assignment',entityId:c.req.param('id'),metadata:{accuracyM:p.data.accuracyM}});
+    // Notify business owner that worker has checked out (fire-and-forget).
+    void (async()=>{try{const bizRows=await db.select({token:pushTokens.token}).from(pushTokens).innerJoin(shiftAssignments,eq(shiftAssignments.id,c.req.param('id'))).innerJoin(jobs,eq(jobs.id,shiftAssignments.jobId)).innerJoin(businesses,eq(businesses.id,jobs.businessId)).where(eq(pushTokens.userId,businesses.ownerUserId));if(bizRows.length)await sendPushNotification(bizRows.map(r=>r.token),'Worker checked out','A worker has completed their shift. Please approve attendance.',{assignmentId:c.req.param('id')},c.env.EXPO_ACCESS_TOKEN);}catch{}})();
     return c.json({data:updated});
   })
   .post('/business/assignments/:id/approve-attendance',async c=>{
@@ -191,6 +195,8 @@ export const workforceRoutes = new Hono<Env>()
     const approvedMinutes=p.data.approvedMinutes??Math.min(24*60,Math.max(1,Math.round((row.attendance.checkOutAt.getTime()-row.attendance.checkInAt.getTime())/60000)));
     const [updated]=await db.update(shiftAttendance).set({approvedAt:new Date(),approvedBy:u.id,approvedMinutes,exceptionReason:p.data.exceptionReason??null,updatedAt:new Date()}).where(eq(shiftAttendance.id,row.attendance.id)).returning();
     await db.insert(auditLogs).values({actorUserId:u.id,action:'attendance.approve',entityType:'shift_assignment',entityId:c.req.param('id'),metadata:{approvedMinutes}});
+    // Notify worker that their attendance has been approved (fire-and-forget).
+    void (async()=>{try{const [asgn]=await db.select({workerUserId:shiftAssignments.workerUserId}).from(shiftAssignments).where(eq(shiftAssignments.id,c.req.param('id'))).limit(1);if(asgn){const ptRows=await db.select({token:pushTokens.token}).from(pushTokens).where(eq(pushTokens.userId,asgn.workerUserId));if(ptRows.length)await sendPushNotification(ptRows.map(r=>r.token),'Attendance approved','Your shift attendance has been approved.',{assignmentId:c.req.param('id'),approvedMinutes},c.env.EXPO_ACCESS_TOKEN);}}catch{}})();
     return c.json({data:updated});
   })
   // Authenticated streaming preview of a worker's attendance evidence photo;

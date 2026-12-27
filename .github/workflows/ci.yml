@@ -30,3 +30,39 @@ jobs:
           node-version: 22
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @quickgig/backend test
+  migration-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify migration files exist and are in order
+        run: |
+          set -e
+          MIGRATIONS=(
+            "apps/backend/drizzle/0001_initial.sql"
+            "apps/backend/drizzle/0002_non_payment_product.sql"
+            "apps/backend/drizzle/0003_fix_rate_floor.sql"
+            "apps/backend/drizzle/0004_push_tokens.sql"
+          )
+          for f in "${MIGRATIONS[@]}"; do
+            if [ ! -f "$f" ]; then
+              echo "MISSING migration: $f"
+              exit 1
+            fi
+            echo "OK: $f"
+          done
+          echo "All $((${#MIGRATIONS[@]})) migration files present."
+      - name: Verify no old filenames exist
+        run: |
+          set -e
+          OLD=(
+            "apps/backend/drizzle/0001_init.sql"
+            "apps/backend/drizzle/0002_worker_availability.sql"
+            "apps/backend/drizzle/0003_moderation_audit.sql"
+          )
+          for f in "${OLD[@]}"; do
+            if [ -f "$f" ]; then
+              echo "STALE migration file found (should not exist): $f"
+              exit 1
+            fi
+          done
+          echo "No stale migration filenames found."
