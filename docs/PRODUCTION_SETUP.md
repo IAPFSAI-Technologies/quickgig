@@ -134,7 +134,6 @@ eas submit --platform ios --profile production
 - [ ] OTP SMS delivery tested end-to-end
 - [ ] Worker app build tested on physical device
 - [ ] Business app build tested on physical device
-- [ ] Admin dashboard connected to production API
 - [ ] Push notifications tested (register token → trigger notification → receive)
 
 ## Post-launch Monitoring
